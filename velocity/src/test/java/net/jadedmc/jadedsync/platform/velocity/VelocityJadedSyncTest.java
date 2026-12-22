@@ -5,6 +5,7 @@ package net.jadedmc.jadedsync.platform.velocity;
 
 import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
 import net.jadedmc.jadedsync.api.PlayerSnapshot;
+import net.jadedmc.jadedsync.api.ServerSnapshot;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
@@ -66,6 +67,32 @@ class VelocityJadedSyncTest {
                 () -> api.players().find(playerId).toCompletableFuture().join());
     }
 
+
+    @Test
+    void proxyHasNoSingleCurrentBackend() {
+        assertEquals(Optional.empty(), api.servers().current());
+    }
+
+    @Test
+    void serverFindUsesSharedHeartbeatAndCapacitySemantics() {
+        when(jedis.get("jadedsync:servers:backend:lobby"))
+                .thenReturn(serverJson("MAINTENANCE", 10, 10, System.currentTimeMillis()));
+        ServerSnapshot snapshot = api.servers().find("lobby").toCompletableFuture().join().orElseThrow();
+        assertEquals("lobby", snapshot.name());
+        assertEquals("FULL", snapshot.status());
+        assertEquals(10, snapshot.capacity());
+        assertEquals(10, snapshot.onlinePlayers());
+        verify(jedis).close();
+    }
+
+    @Test
+    void serverFindMarksExpiredHeartbeatsUnresponsive() {
+        when(jedis.get("jadedsync:servers:backend:stale"))
+                .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));
+        ServerSnapshot snapshot = api.servers().find("stale").toCompletableFuture().join().orElseThrow();
+        assertEquals("UNRESPONSIVE", snapshot.status());
+    }
+
     @Test
     void unavailableRedisFailsTheOperation() {
         when(redis.isClosed()).thenReturn(true);
@@ -121,6 +148,14 @@ class VelocityJadedSyncTest {
     void emptyMessagingDoesNotPublish() {
         assertDoesNotThrow(() -> api.messaging().sendMessage(List.of(), "hello").toCompletableFuture().join());
         verify(redis, never()).publishRequired(anyString(), anyString());
+    }
+
+
+    private static String serverJson(String status, int online, int capacity, long heartbeat) {
+        return new Document("serverName", "lobby").append("address", "127.0.0.1")
+                .append("port", 25565).append("status", status).append("online", online)
+                .append("capacity", capacity).append("heartbeat", heartbeat)
+                .append("startTime", heartbeat - 60_000L).append("version", "test").toJson();
     }
 
     private static String playerJson(UUID uuid, String name) {
