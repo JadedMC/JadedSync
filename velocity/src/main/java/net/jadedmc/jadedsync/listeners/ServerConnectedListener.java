@@ -27,7 +27,7 @@ public final class ServerConnectedListener {
         final Player player = event.getPlayer();
         final String backend = event.getServer().getServerInfo().getName();
         final String token = UUID.randomUUID().toString();
-        plugin.setPlayerSession(player.getUniqueId(), token);
+        plugin.setPlayerSession(player, token);
         plugin.getRedis().installPlayerSessionAsync(player.getUniqueId(), token, backend);
     }
 }
