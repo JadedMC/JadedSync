@@ -350,8 +350,13 @@ public class Redis implements AutoCloseable {
                             }
                         }
                         else {
-                            plugin.getProxyServer().unregisterServer(server);
-                            registeredServers.remove(name);
+                            // Only unregister servers that this Redis manager registered.
+                            // A statically configured or third-party server with the same
+                            // name must remain under its owner's control.
+                            final ServerInfo registered = registeredServers.remove(name);
+                            if (registered != null) {
+                                plugin.getProxyServer().unregisterServer(registered);
+                            }
                         }
                     }
                     finally {
