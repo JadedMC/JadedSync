@@ -61,6 +61,17 @@ public final class PaperJadedSync implements JadedSync {
         return redis;
     }
 
+    private static long longValue(final Object value, final long fallback) {
+        if (!(value instanceof Number number)) return fallback;
+        if (number instanceof Double || number instanceof Float) {
+            final double numeric = number.doubleValue();
+            if (!Double.isFinite(numeric) || numeric < Long.MIN_VALUE || numeric >= 0x1.0p63) {
+                return fallback;
+            }
+        }
+        return number.longValue();
+    }
+
     private PlayerSnapshot snapshot(final String json) {
         final Document document = Document.parse(json);
         final Object integrationsValue = document.get("integrations");
@@ -75,7 +86,7 @@ public final class PaperJadedSync implements JadedSync {
                 UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
                 document.getString("skin"),
-                document.get("joinedTime") instanceof Number joinedTime ? joinedTime.longValue() : 0L,
+                longValue(document.get("joinedTime"), 0L),
                 document.getString("server"),
                 integrationData);
     }
