@@ -52,9 +52,13 @@ int online = api.servers().totalOnlinePlayers();
 ```
 
 On Paper, `current()` describes the backend hosting that plugin instance.
-On Velocity, it is empty because a proxy does not represent one backend.
-Server discovery and player counts are best-effort network snapshots and may
-change immediately after they are read.
+On Velocity, it is empty because a proxy does not represent one backend. On
+Paper, `current()` reads live Bukkit player and capacity state and must be
+called on the Paper primary thread. The method fails fast with
+`IllegalStateException` when called from another thread. `totalOnlinePlayers()`
+returns the monitor's latest cached network-wide count and can be called from
+any thread. Server discovery and player counts are best-effort snapshots and
+may change immediately after they are read.
 
 ## Messaging and transfers
 
