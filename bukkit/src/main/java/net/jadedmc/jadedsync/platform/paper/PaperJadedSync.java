@@ -122,14 +122,17 @@ public final class PaperJadedSync implements JadedSync {
 
         @Override
         public CompletionStage<List<PlayerSnapshot>> findAll(final Collection<UUID> playerIds) {
-            final List<UUID> ids = List.copyOf(Objects.requireNonNull(playerIds, "playerIds"));
+            final List<UUID> ids = List.copyOf(new LinkedHashSet<>(
+                    Objects.requireNonNull(playerIds, "playerIds")));
             return submit(() -> {
                 final Redis redis = redis();
                 final List<PlayerSnapshot> result = new ArrayList<>();
                 for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
-                    final List<String> keys = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()))
-                            .stream().map(id -> PLAYER_PREFIX + id).toList();
-                    for (String json : redis.getMany(keys).values()) {
+                    final List<UUID> batch = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()));
+                    final List<String> keys = batch.stream().map(id -> PLAYER_PREFIX + id).toList();
+                    final Map<String, String> values = redis.getMany(keys);
+                    for (String key : keys) {
+                        final String json = values.get(key);
                         if (json == null || json.isBlank()) continue;
                         try { result.add(snapshot(json)); }
                         catch (RuntimeException exception) {
