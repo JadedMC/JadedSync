@@ -156,29 +156,13 @@ public class Redis implements AutoCloseable {
                 return;
             }
 
-            final String backendName = envelope.payload().getString("name");
-            if (backendName == null || backendName.isBlank()) {
-                plugin.getLogger().warn("Ignoring server lifecycle message without a backend name");
-                return;
-            }
-
-            // Never issue commands on the subscribed connection. Fetch metadata from
-            // the pool on this worker, then touch Velocity only on its scheduler.
-            final String json;
-            try (Jedis jedis = jedisPool.getResource()) {
-                json = jedis.get("jadedsync:servers:backend:" + backendName);
-            }
-            if (json == null) {
-                plugin.getLogger().warn("No Redis metadata found for backend '{}'", backendName);
-                return;
-            }
-
-            final Document instance = Document.parse(json);
-            final String name = instance.getString("serverName");
-            final String address = instance.getString("address");
-            final Integer port = instance.getInteger("port");
-            if (name == null || address == null || port == null || port < 1 || port > 65535) {
-                plugin.getLogger().warn("Ignoring incomplete backend metadata for '{}'", backendName);
+            final Document payload = envelope.payload();
+            final String name = payload.getString("name");
+            final String address = payload.getString("address");
+            final Integer port = payload.getInteger("port");
+            if (name == null || name.isBlank() || address == null || address.isBlank()
+                    || port == null || port < 1 || port > 65535) {
+                plugin.getLogger().warn("Ignoring incomplete server lifecycle payload");
                 return;
             }
 
