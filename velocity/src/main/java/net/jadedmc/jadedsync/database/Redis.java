@@ -30,8 +30,9 @@ import redis.clients.jedis.JedisPubSub;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -47,11 +48,12 @@ public class Redis implements AutoCloseable {
 
     public Redis(final JadedSyncVelocityPlugin plugin) {
         this.plugin = plugin;
-        this.messageExecutor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "JadedSync-Redis-Messages");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.messageExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(512), runnable -> {
+                    final Thread thread = new Thread(runnable, "JadedSync-Redis-Messages");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
 
         JedisPoolConfig config = new JedisPoolConfig();
         config.setMaxTotal(16);
@@ -125,8 +127,11 @@ public class Redis implements AutoCloseable {
                             try {
                                 messageExecutor.execute(() -> handleMessage(message));
                             }
-                            catch (RuntimeException ignored) {
-                                // The executor is shutting down; no more messages should be handled.
+                            catch (RuntimeException exception) {
+                                if (!closed) {
+                                    plugin.getLogger().warn("Dropping Redis message because the processing queue is full: {}",
+                                            exception.getMessage());
+                                }
                             }
                         }
                     };
