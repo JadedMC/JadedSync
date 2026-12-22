@@ -93,10 +93,13 @@ into batches. Empty recipient collections complete successfully without
 publishing. Duplicate recipient UUIDs are sent only once, preserving their
 first-occurrence order. The 1,000-recipient input limit is checked before
 deduplication, so oversized collections are rejected even if they contain
-repeated UUIDs. Null object references are rejected synchronously with
-`NullPointerException`. Invalid textual values, oversized recipient
-collections, unavailable Redis, publish failures, and executor saturation are
-reported through a failed completion stage.
+repeated UUIDs. Null recipient collections and elements, null message content, and oversized
+recipient collections are rejected synchronously: null references with
+`NullPointerException`, and inputs above the 1,000-recipient limit with
+`IllegalArgumentException`. A null or blank destination for `connect()`
+produces an exceptionally completed stage. Unavailable Redis, publish
+failures, and executor saturation are also reported through a failed
+completion stage.
 
 ## Snapshot semantics
 
