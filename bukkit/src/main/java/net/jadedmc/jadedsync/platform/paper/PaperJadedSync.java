@@ -80,13 +80,10 @@ public final class PaperJadedSync implements JadedSync {
     }
 
     private ServerSnapshot snapshot(final ServerInstance instance) {
-        final Map<String, String> integrations = new HashMap<>();
-        // ServerInstance intentionally exposes integration payloads by identifier;
-        // the neutral snapshot contains only the data that the model can safely expose.
         return new ServerSnapshot(instance.getName(), instance.getAddress(), instance.getPort(),
                 instance.getStatus().name(), instance.getCapacity(), instance.getOnline(),
                 instance.getStartTime(), instance.getLastHeartbeat(), instance.getVersion(),
-                instance.getPlayers(), List.copyOf(instance.getTags()), integrations);
+                instance.getPlayers(), List.copyOf(instance.getTags()), instance.getIntegrations());
     }
 
     private final class PaperPlayers implements PlayerService {
@@ -156,9 +153,17 @@ public final class PaperJadedSync implements JadedSync {
                 throw new IllegalStateException("servers().current() must be called on the Paper primary thread");
             }
             final CurrentInstance current = plugin.getInstanceMonitor().getCurrentInstance();
+            final Map<String, String> integrations = new HashMap<>();
+            plugin.getIntegrationManager().getIntegrations().forEach(integration -> {
+                final String data = current.getIntegration(integration.getId());
+                if (data != null && !data.isBlank()) integrations.put(integration.getId(), data);
+            });
+            final List<UUID> onlinePlayers = org.bukkit.Bukkit.getOnlinePlayers().stream()
+                    .map(org.bukkit.entity.Player::getUniqueId).toList();
             return Optional.of(new ServerSnapshot(current.getName(), current.getAddress(), current.getPort(),
                     current.getStatus().name(), current.getCapacity(), current.getOnline(), current.getStartTime(),
-                    System.currentTimeMillis(), current.getVersion(), List.of(), List.copyOf(current.getTags()), Map.of()));
+                    System.currentTimeMillis(), current.getVersion(), onlinePlayers,
+                    List.copyOf(current.getTags()), integrations));
         }
 
         @Override
