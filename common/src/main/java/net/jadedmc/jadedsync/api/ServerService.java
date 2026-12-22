@@ -9,6 +9,11 @@ import java.util.concurrent.CompletionStage;
 
 /** Asynchronous access to backend server snapshots. */
 public interface ServerService {
+    /**
+     * Returns the current platform's server snapshot when it represents one
+     * backend. On Paper this reads live Bukkit state and must be called on the
+     * Paper primary thread; on Velocity it returns {@link Optional#empty()}.
+     */
     Optional<ServerSnapshot> current();
 
     CompletionStage<Optional<ServerSnapshot>> find(String name);
