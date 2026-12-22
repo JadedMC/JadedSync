@@ -32,7 +32,9 @@ import org.bukkit.scheduler.BukkitTask;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -51,11 +53,14 @@ public class InstanceMonitor implements AutoCloseable {
     public InstanceMonitor(@NotNull final JadedSyncBukkitPlugin plugin) {
         this.plugin = plugin;
         this.currentInstance = new CurrentInstance(plugin);
-        this.executor = Executors.newFixedThreadPool(2, runnable -> {
-            Thread thread = new Thread(runnable, "JadedSync-InstanceMonitor");
-            thread.setDaemon(true);
-            return thread;
-        });
+        // Bound queued Redis scans so repeated API requests cannot grow memory
+        // without limit while Redis is slow or unavailable.
+        this.executor = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(128), runnable -> {
+                    final Thread thread = new Thread(runnable, "JadedSync-InstanceMonitor");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
 
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskTimer(
                 plugin, currentInstance::heartbeat, 0L, 5L * 20L));
