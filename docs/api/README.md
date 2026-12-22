@@ -141,8 +141,9 @@ instead:
 | `getPlayer(UUID)`, `getPlayer(String)` | `api.players().find(UUID)`, `findByName(String)` |
 | `getPlayerAsync(UUID)`, `getPlayerAsync(String)` | The corresponding `find(...)` or `findByName(...)` stage; no extra async wrapper is needed |
 | `getPlayers(Collection<UUID>)` | `api.players().findAll(Collection<UUID>)` |
-| `getPlayers()` | `api.players().findAll()` is not available; use `findAll(Collection<UUID>)` when IDs are known |
-| `getPlayersAsync(...)` | The corresponding `findAll(...)` stage |
+| `getPlayers()` | No equivalent network-wide player scan; use `findAll(Collection<UUID>)` when IDs are known |
+| `getPlayersAsync(Collection<UUID>)` | `api.players().findAll(Collection<UUID>)`; the returned stage is already asynchronous |
+| `getPlayersAsync()` | No equivalent network-wide player scan |
 | `hasPlayer(UUID)`, `hasPlayerAsync(UUID)` | `api.players().find(UUID)` and check whether the returned `Optional` is present |
 | `getInstances()`, `getInstancesAsync()` | `api.servers().findAll()` |
 | `getPlayerCount()` | `api.servers().totalOnlinePlayers()` |
