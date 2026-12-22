@@ -54,4 +54,21 @@ class RedisMessageTest {
 
         assertEquals("before", envelope.payload().getString("value"));
     }
-}
+
+    @Test
+    void validatesAndBoundsTargetUuidLists() {
+        Document valid = new Document("uuids",
+                java.util.List.of("00000000-0000-0000-0000-000000000000"));
+        assertEquals(1, RedisMessage.readTargetUuids(valid).size());
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of("not-a-uuid"))));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of(42))));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of())));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readTargetUuids(new Document("uuids",
+                        java.util.Collections.nCopies(RedisMessage.MAX_TARGET_UUIDS + 1,
+                                "00000000-0000-0000-0000-000000000000"))));
+    }
+}\n
