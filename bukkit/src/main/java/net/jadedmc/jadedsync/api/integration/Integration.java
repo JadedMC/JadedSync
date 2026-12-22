@@ -31,6 +31,8 @@ import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Objects;
+
 /**
  * Represents a plugin hooking into JadedSync.
  */
@@ -42,7 +44,10 @@ public abstract class Integration {
      * @param id ID of the integration.
      */
     public Integration(@NotNull final String id) {
-        this.id = id;
+        this.id = Objects.requireNonNull(id, "Integration ID must not be null").trim();
+        if (this.id.isEmpty()) {
+            throw new IllegalArgumentException("Integration ID must not be blank");
+        }
     }
 
     /**
@@ -84,7 +89,7 @@ public abstract class Integration {
      * @param message Message to be published.
      */
     public final void publish(@NotNull final String message) {
-        JadedSyncAPI.getRedis().publish("jadedsync", RedisMessage.encode("integration.message",
+        JadedSyncAPI.getRedis().publishAsync("jadedsync", RedisMessage.encode("integration.message",
                 new Document("integration", this.id).append("message", message)));
     }
 }
