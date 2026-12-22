@@ -146,8 +146,15 @@ public final class PaperJadedSync implements JadedSync {
     }
 
     private final class PaperServers implements ServerService {
+        /**
+         * Reads live Paper server state. Bukkit requires these live player and
+         * capacity reads to occur on the primary server thread.
+         */
         @Override
         public Optional<ServerSnapshot> current() {
+            if (!org.bukkit.Bukkit.isPrimaryThread()) {
+                throw new IllegalStateException("servers().current() must be called on the Paper primary thread");
+            }
             final CurrentInstance current = plugin.getInstanceMonitor().getCurrentInstance();
             return Optional.of(new ServerSnapshot(current.getName(), current.getAddress(), current.getPort(),
                     current.getStatus().name(), current.getCapacity(), current.getOnline(), current.getStartTime(),
