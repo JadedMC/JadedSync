@@ -21,6 +21,8 @@
 package net.jadedmc.jadedsync.api.server;
 
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
+import net.jadedmc.jadedsync.database.RedisMessage;
+import org.bson.Document;
 import org.jetbrains.annotations.NotNull;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.params.ScanParams;
@@ -59,7 +61,7 @@ public class InstanceMonitor implements AutoCloseable {
                 plugin, currentInstance::heartbeat, 0L, 5L * 20L));
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskLater(
                 plugin, () -> plugin.getRedis().publishAsync("jadedsync",
-                        "proxy register " + currentInstance.getName()), 20L));
+                        RedisMessage.encode("server.register", new Document("name", currentInstance.getName()))), 20L));
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskTimer(
                 plugin, () -> getInstancesAsync().thenAccept(instances -> {
                     int total = instances.stream().mapToInt(ServerInstance::getOnline).sum();
@@ -68,7 +70,9 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public void closeInstance(@NotNull final ServerInstance instance) {
-        plugin.getRedis().publishAsync("jadedsync", "instance close " + instance.getName());
+        plugin.getRedis().publishAsync("jadedsync",
+                RedisMessage.encode("instance.status", new Document("status", InstanceStatus.CLOSED.name())
+                        .append("name", instance.getName())));
     }
 
     public Collection<ServerInstance> fromTag(@NotNull final String tag) {
@@ -148,7 +152,9 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public void openInstance(@NotNull final ServerInstance instance) {
-        plugin.getRedis().publishAsync("jadedsync", "instance open " + instance.getName());
+        plugin.getRedis().publishAsync("jadedsync",
+                RedisMessage.encode("instance.status", new Document("status", InstanceStatus.ONLINE.name())
+                        .append("name", instance.getName())));
     }
 
     @Override
