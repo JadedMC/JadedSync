@@ -137,13 +137,19 @@ instead:
 
 | Legacy operation | Shared replacement |
 | --- | --- |
+| `getCurrentInstance()` | `api.servers().current()` (Paper only; call on the primary thread) |
 | `getPlayer(UUID)`, `getPlayer(String)` | `api.players().find(UUID)`, `findByName(String)` |
+| `getPlayerAsync(UUID)`, `getPlayerAsync(String)` | The corresponding `find(...)` or `findByName(...)` stage; no extra async wrapper is needed |
 | `getPlayers(Collection<UUID>)` | `api.players().findAll(Collection<UUID>)` |
-| `getInstances()` | `api.servers().findAll()` |
+| `getPlayers()` | `api.players().findAll()` is not available; use `findAll(Collection<UUID>)` when IDs are known |
+| `getPlayersAsync(...)` | The corresponding `findAll(...)` stage |
+| `hasPlayer(UUID)`, `hasPlayerAsync(UUID)` | `api.players().find(UUID)` and check whether the returned `Optional` is present |
+| `getInstances()`, `getInstancesAsync()` | `api.servers().findAll()` |
 | `getPlayerCount()` | `api.servers().totalOnlinePlayers()` |
 | `sendMessage(...)` | `api.messaging().sendMessage(...)` |
-| `sendToServer(...)`, `summonPlayer(...)` | `api.messaging().connect(...)` |
+| `sendToServer(...)`, `summonPlayer(...)`, `summonPlayers(...)` | `api.messaging().connect(...)` |
 | `getRedis()` | No replacement; direct Redis access is unsupported |
+| `updatePlayerIntegrations(Player)` | No shared replacement; this remains a Paper/integration-specific operation |
 
 The legacy facade's integration registration and lookup helpers remain
 platform-specific extension points because the shared API does not yet expose
