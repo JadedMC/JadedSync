@@ -190,7 +190,11 @@ public class Redis implements AutoCloseable {
             switch (envelope.type()) {
                 case "instance.status" -> {
                     final String statusName = payload.getString("status");
-                    if (statusName == null) return;
+                    final String instanceName = payload.getString("name");
+                    if (statusName == null || instanceName == null
+                            || !instanceName.equals(plugin.getInstanceMonitor().getCurrentInstance().getName())) {
+                        return;
+                    }
                     final InstanceStatus status = InstanceStatus.valueOf(statusName);
                     plugin.getInstanceMonitor().getCurrentInstance().setStatus(status);
                 }
