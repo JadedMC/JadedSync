@@ -53,6 +53,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private IntegrationManager integrationManager;
     private JadedSyncPlayerManager jadedSyncPlayerManager;
     private Redis redis;
+    private PlayerJoinListener playerJoinListener;
     private ExecutorService asyncExecutor;
 
     @Override
@@ -74,7 +75,8 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
         redis = new Redis(this);
         instanceMonitor = new InstanceMonitor(this);
 
-        getServer().getPluginManager().registerEvents(new PlayerJoinListener(this), this);
+        playerJoinListener = new PlayerJoinListener(this);
+        getServer().getPluginManager().registerEvents(playerJoinListener, this);
         getServer().getPluginManager().registerEvents(new PlayerQuitListener(this), this);
         getServer().getPluginManager().registerEvents(new GUIListeners(), this);
 
@@ -142,6 +144,16 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     public IntegrationManager getIntegrationManager() {
         return this.integrationManager;
+    }
+
+    /**
+     * Invalidates an in-flight player lookup after a disconnect.
+     * @param playerId UUID of the disconnecting player.
+     */
+    public void invalidatePendingPlayerJoin(java.util.UUID playerId) {
+        if (playerJoinListener != null) {
+            playerJoinListener.invalidatePendingJoin(playerId);
+        }
     }
 
     public JadedSyncPlayerManager getJadedSyncPlayerManager() {
