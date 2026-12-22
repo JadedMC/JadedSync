@@ -3,7 +3,7 @@
  */
 package net.jadedmc.jadedsync.integration;
 
-import net.jadedmc.jadedsync.api.integration.Integration;
+import net.jadedmc.jadedsync.api.integration.NetworkIntegration;
 import net.jadedmc.jadedsync.api.integration.IntegrationMessage;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,7 @@ class IntegrationRegistryTest {
     @Test
     void registersFindsAndUnregistersIntegrations() {
         IntegrationRegistry registry = registry();
-        Integration integration = integration("example", ignored -> {});
+        NetworkIntegration integration = integration("example", ignored -> {});
         registry.register(integration);
 
         assertSame(integration, registry.find("example").orElseThrow());
@@ -42,7 +42,7 @@ class IntegrationRegistryTest {
     void returnsImmutableRegistrationSnapshot() {
         IntegrationRegistry registry = registry();
         registry.register(integration("example", ignored -> {}));
-        List<Integration> snapshot = registry.all();
+        List<NetworkIntegration> snapshot = registry.all();
 
         assertThrows(UnsupportedOperationException.class, snapshot::clear);
         registry.register(integration("second", ignored -> {}));
@@ -87,8 +87,8 @@ class IntegrationRegistryTest {
         return new IntegrationRegistry(ignored -> CompletableFuture.completedFuture(null), ignored -> {});
     }
 
-    private static Integration integration(String id, java.util.function.Consumer<String> callback) {
-        return new Integration() {
+    private static NetworkIntegration integration(String id, java.util.function.Consumer<String> callback) {
+        return new NetworkIntegration() {
             @Override public String id() { return id; }
             @Override public void onMessage(String message) { callback.accept(message); }
         };

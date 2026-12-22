@@ -10,16 +10,16 @@ import java.util.concurrent.CompletionStage;
 /** Registration and cross-platform messaging for JadedSync integrations. */
 public interface IntegrationService {
     /** Registers an integration; duplicate identifiers are rejected. */
-    void register(Integration integration);
+    void register(NetworkIntegration integration);
 
     /** Removes the integration with this identifier, returning whether it existed. */
     boolean unregister(String integrationId);
 
     /** Finds a registered integration by its case-sensitive identifier. */
-    Optional<Integration> find(String integrationId);
+    Optional<NetworkIntegration> find(String integrationId);
 
     /** Returns an immutable snapshot of the currently registered integrations. */
-    List<Integration> all();
+    List<NetworkIntegration> all();
 
     /**
      * Publishes a message for a registered integration through Redis.

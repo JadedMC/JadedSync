@@ -10,7 +10,7 @@ package net.jadedmc.jadedsync.api.integration;
  * case-sensitive and may contain letters, digits, dots, underscores, hyphens,
  * and colons. Message callbacks are isolated from other integrations.</p>
  */
-public interface Integration {
+public interface NetworkIntegration {
     /** Stable identifier used for registration and Redis message routing. */
     String id();
 

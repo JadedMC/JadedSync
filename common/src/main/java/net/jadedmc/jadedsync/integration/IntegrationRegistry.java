@@ -3,7 +3,7 @@
  */
 package net.jadedmc.jadedsync.integration;
 
-import net.jadedmc.jadedsync.api.integration.Integration;
+import net.jadedmc.jadedsync.api.integration.NetworkIntegration;
 import net.jadedmc.jadedsync.api.integration.IntegrationMessage;
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
 
@@ -21,7 +21,7 @@ import java.util.function.Function;
 public final class IntegrationRegistry implements IntegrationService {
     private static final String ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9._:-]{0,127}";
 
-    private final Map<String, Integration> integrations = new ConcurrentHashMap<>();
+    private final Map<String, NetworkIntegration> integrations = new ConcurrentHashMap<>();
     private final Function<IntegrationMessage, CompletionStage<Void>> publisher;
     private final Consumer<String> errorLogger;
 
@@ -32,7 +32,7 @@ public final class IntegrationRegistry implements IntegrationService {
     }
 
     @Override
-    public void register(final Integration integration) {
+    public void register(final NetworkIntegration integration) {
         Objects.requireNonNull(integration, "integration");
         final String id = validateId(integration.id());
         if (integrations.putIfAbsent(id, integration) != null) {
@@ -46,12 +46,12 @@ public final class IntegrationRegistry implements IntegrationService {
     }
 
     @Override
-    public Optional<Integration> find(final String integrationId) {
+    public Optional<NetworkIntegration> find(final String integrationId) {
         return Optional.ofNullable(integrations.get(validateId(integrationId)));
     }
 
     @Override
-    public List<Integration> all() {
+    public List<NetworkIntegration> all() {
         return List.copyOf(integrations.values());
     }
 
@@ -84,7 +84,7 @@ public final class IntegrationRegistry implements IntegrationService {
             return;
         }
 
-        final Integration integration = integrations.get(id);
+        final NetworkIntegration integration = integrations.get(id);
         if (integration == null) return;
         try {
             integration.onMessage(message);
