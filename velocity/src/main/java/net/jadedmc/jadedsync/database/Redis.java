@@ -39,14 +39,8 @@ import java.util.concurrent.TimeUnit;
  * Manages the Redis connection and proxy registration subscription.
  */
 public class Redis implements AutoCloseable {
-    private static final String INSTALL_SESSION_SCRIPT =
-            "redis.call('SET', KEYS[1], ARGV[1]); " +
-            "redis.call('SET', KEYS[2], ARGV[2]); " +
-            "redis.call('PUBLISH', KEYS[3], ARGV[3]); return 1";
-    private static final String DELETE_SESSION_SCRIPT =
-            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
-            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); redis.call('DEL', KEYS[3]); return 1 " +
-            "else return 0 end";
+    private static final String INSTALL_SESSION_SCRIPT = SessionScripts.INSTALL;
+    private static final String DELETE_SESSION_SCRIPT = SessionScripts.DELETE_IF_ACTIVE;
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
