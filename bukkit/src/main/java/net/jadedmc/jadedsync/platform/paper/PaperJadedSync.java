@@ -199,6 +199,7 @@ public final class PaperJadedSync implements JadedSync {
                     catch (RuntimeException exception) {
                         plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
                     }
+                    return true;
                 });
                 return List.copyOf(result);
             });

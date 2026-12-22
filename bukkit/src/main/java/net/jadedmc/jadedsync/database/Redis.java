@@ -42,7 +42,7 @@ import redis.clients.jedis.resps.ScanResult;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 
 /**
  * Manages the connection process to Redis.
@@ -230,7 +230,7 @@ public class Redis implements AutoCloseable {
      * @param consumer Receives each key and its current non-null value.
      */
     public void forEachMatchingValue(@NotNull final String pattern,
-                                     @NotNull final BiConsumer<String, String> consumer) {
+                                     @NotNull final BiPredicate<String, String> consumer) {
         Objects.requireNonNull(pattern, "pattern");
         Objects.requireNonNull(consumer, "consumer");
         if (jedisPool == null || closed) {
@@ -250,7 +250,7 @@ public class Redis implements AutoCloseable {
                     final List<String> values = jedis.mget(batch.toArray(String[]::new));
                     for (int i = 0; i < batch.size(); i++) {
                         final String value = values.get(i);
-                        if (value != null) consumer.accept(batch.get(i), value);
+                        if (value != null && !consumer.test(batch.get(i), value)) return;
                     }
                 }
                 cursor = result.getCursor();
