@@ -51,38 +51,59 @@ public class ServerInstance {
      * @param document Document to create instance with.
      */
     public ServerInstance(@NotNull final Document document) {
-        this.name = document.getString("serverName");
-        this.online = document.getInteger("online");
-        this.capacity = document.getInteger("capacity");
-        this.version = document.getString("version");
-        this.address = document.getString("address");
-        this.port = document.getInteger("port");
-        this.lastHeartbeat = document.getLong("heartbeat");
-        this.startTime = document.getLong("startTime");
-        this.tags = Set.copyOf(document.getList("tags", String.class));
+        this.name = Objects.requireNonNullElse(document.getString("serverName"), "unknown");
+        this.online = Math.max(0, document.getInteger("online", 0));
+        this.capacity = Math.max(0, document.getInteger("capacity", 0));
+        this.version = Objects.requireNonNullElse(document.getString("version"), "unknown");
+        this.address = Objects.requireNonNullElse(document.getString("address"), "0.0.0.0");
+        this.port = document.getInteger("port", 0);
+        this.lastHeartbeat = document.getLong("heartbeat", 0L);
+        this.startTime = document.getLong("startTime", 0L);
 
-        if((System.currentTimeMillis() - lastHeartbeat > 90000)) {
-            // If the server has not responded in 90 seconds, mark it as unresponsive.
+        final List<String> documentTags = document.getList("tags", String.class);
+        this.tags = documentTags == null ? Set.of() : Set.copyOf(documentTags);
+
+        final String statusName = document.getString("status");
+        if (lastHeartbeat <= 0 || System.currentTimeMillis() - lastHeartbeat > 90_000L) {
             this.status = InstanceStatus.UNRESPONSIVE;
         }
-        else if(capacity == online) {
-            // If the server is at capacity, mark it as full.
+        else if (capacity > 0 && online >= capacity) {
             this.status = InstanceStatus.FULL;
         }
         else {
-            // Otherwise, read the status from the document.
-            this.status = InstanceStatus.valueOf(document.getString("status"));
+            InstanceStatus parsedStatus;
+            try {
+                parsedStatus = statusName == null ? InstanceStatus.ONLINE : InstanceStatus.valueOf(statusName);
+            }
+            catch (IllegalArgumentException exception) {
+                parsedStatus = InstanceStatus.ONLINE;
+            }
+            this.status = parsedStatus;
         }
 
-        // Load online players.
-        for(final String uuid : document.getList("players", String.class)) {
-            players.add(UUID.fromString(uuid));
+        // Load online players. Ignore malformed legacy entries instead of failing
+        // the entire server discovery response.
+        final List<String> documentPlayers = document.getList("players", String.class);
+        if (documentPlayers != null) {
+            for (final String uuid : documentPlayers) {
+                try {
+                    players.add(UUID.fromString(uuid));
+                }
+                catch (IllegalArgumentException ignored) {
+                    // Ignore invalid UUID values in persisted server metadata.
+                }
+            }
         }
 
-        // Load integrations.
+        // Load integration payloads when present.
         final Document integrationsDocument = document.get("integrations", Document.class);
-        for(final String integration : integrationsDocument.keySet()) {
-            this.integrations.put(integration, integrationsDocument.get(integration, Document.class).toJson());
+        if (integrationsDocument != null) {
+            for (final String integration : integrationsDocument.keySet()) {
+                final Document integrationDocument = integrationsDocument.get(integration, Document.class);
+                if (integrationDocument != null) {
+                    this.integrations.put(integration, integrationDocument.toJson());
+                }
+            }
         }
     }
 
