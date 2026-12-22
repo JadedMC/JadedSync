@@ -106,6 +106,10 @@ public class JadedSyncVelocityPlugin {
         redis.close();
     }
 
+    public Logger getLogger() {
+        return logger;
+    }
+
     public YamlDocument getConfig() {
         return config;
     }
