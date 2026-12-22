@@ -50,7 +50,7 @@ public class PlayerJoinListener implements Listener {
 
         final UUID playerId = player.getUniqueId();
         final Object joinToken = pendingJoins.begin(playerId);
-        loadPlayer(player, joinToken, null, 0, 0);
+        loadPlayer(player, joinToken, 0, 0);
     }
 
     /**
@@ -62,7 +62,7 @@ public class PlayerJoinListener implements Listener {
         final Object joinToken = pendingJoins.current(playerId);
         if (!player.isOnline() || !plugin.isEnabled()) return;
         if (joinToken != null) {
-            loadPlayer(player, joinToken, sessionToken, 0, 0);
+            loadPlayer(player, joinToken, 0, 0);
             return;
         }
 
@@ -103,7 +103,7 @@ public class PlayerJoinListener implements Listener {
         }
     }
 
-    private void loadPlayer(final Player player, final Object joinToken, final String suppliedToken,
+    private void loadPlayer(final Player player, final Object joinToken,
                             final int retryAttempt, final int sessionWaitAttempt) {
         final UUID playerId = player.getUniqueId();
         try {
@@ -127,7 +127,7 @@ public class PlayerJoinListener implements Listener {
                 }
                 try {
                     plugin.getServer().getScheduler().runTask(plugin,
-                            () -> completeJoin(player, joinToken, loadedPlayer, exception, suppliedToken,
+                            () -> completeJoin(player, joinToken, loadedPlayer, exception,
                                     retryAttempt, sessionWaitAttempt));
                 }
                 catch (RuntimeException exceptionDuringShutdown) {
@@ -145,7 +145,7 @@ public class PlayerJoinListener implements Listener {
 
     private void completeJoin(final Player player, final Object joinToken,
                               final LoadedPlayer loadedPlayer, final Throwable exception,
-                              final String suppliedToken, final int retryAttempt, final int sessionWaitAttempt) {
+                              final int retryAttempt, final int sessionWaitAttempt) {
         final UUID playerId = player.getUniqueId();
         if (!pendingJoins.isCurrent(playerId, joinToken)) return;
         if (!plugin.isEnabled() || !player.isOnline()) {
@@ -160,7 +160,7 @@ public class PlayerJoinListener implements Listener {
                     plugin.getServer().getScheduler().runTaskLater(plugin,
                             () -> {
                                 if (pendingJoins.isCurrent(playerId, joinToken) && player.isOnline() && plugin.isEnabled()) {
-                                    loadPlayer(player, joinToken, suppliedToken, retryAttempt + 1, sessionWaitAttempt);
+                                    loadPlayer(player, joinToken, retryAttempt + 1, sessionWaitAttempt);
                                 }
                             }, LOOKUP_RETRY_DELAY_TICKS);
                 }
@@ -184,7 +184,7 @@ public class PlayerJoinListener implements Listener {
                 try {
                     plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                         if (pendingJoins.isCurrent(playerId, joinToken) && player.isOnline() && plugin.isEnabled()) {
-                            loadPlayer(player, joinToken, suppliedToken, retryAttempt, sessionWaitAttempt + 1);
+                            loadPlayer(player, joinToken, retryAttempt, sessionWaitAttempt + 1);
                         }
                     }, LOOKUP_RETRY_DELAY_TICKS);
                 }
