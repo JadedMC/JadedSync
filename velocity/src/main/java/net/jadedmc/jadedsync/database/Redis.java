@@ -214,7 +214,16 @@ public class Redis implements AutoCloseable {
             }
         }
 
-        messageExecutor.shutdownNow();
+        messageExecutor.shutdown();
+        try {
+            if (!messageExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
+                messageExecutor.shutdownNow();
+            }
+        }
+        catch (InterruptedException exception) {
+            messageExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
         jedisPool.close();
     }
 }
