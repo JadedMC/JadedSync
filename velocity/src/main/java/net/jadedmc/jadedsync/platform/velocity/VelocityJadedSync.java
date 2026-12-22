@@ -80,7 +80,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         });
         return new PlayerSnapshot(UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
-                document.getString("skin"), Optional.ofNullable(document.getLong("joinedTime")).orElse(0L),
+                document.getString("skin"), longValue(document.get("joinedTime"), 0L),
                 document.getString("server"), integrations);
     }
 
