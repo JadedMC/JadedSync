@@ -7,7 +7,10 @@ package net.jadedmc.jadedsync.database;
 import org.bson.Document;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Versioned JSON envelope shared by the Bukkit and Velocity Redis adapters.
@@ -15,6 +18,7 @@ import java.util.Objects;
 public final class RedisMessage {
     public static final int CURRENT_VERSION = 1;
     public static final int MAX_MESSAGE_BYTES = 1_048_576;
+    public static final int MAX_TARGET_UUIDS = 1_000;
 
     private RedisMessage() {
     }
@@ -58,6 +62,33 @@ public final class RedisMessage {
             throw new IllegalArgumentException("Message requires a non-blank type and payload object");
         }
         return new Envelope(type, payload);
+    }
+
+    /**
+     * Reads and validates the UUID target list used by player-directed messages.
+     * The entire list is validated before callers perform any player-facing work.
+     */
+    public static List<UUID> readTargetUuids(final Document payload) {
+        Objects.requireNonNull(payload, "payload");
+        final Object rawUuids = payload.get("uuids");
+        if (!(rawUuids instanceof List<?> values) || values.isEmpty()
+                || values.size() > MAX_TARGET_UUIDS) {
+            throw new IllegalArgumentException("Message requires between 1 and "
+                    + MAX_TARGET_UUIDS + " target UUIDs");
+        }
+
+        final List<UUID> uuids = new ArrayList<>(values.size());
+        for (Object value : values) {
+            if (!(value instanceof String uuid)) {
+                throw new IllegalArgumentException("Target UUIDs must be strings");
+            }
+            try {
+                uuids.add(UUID.fromString(uuid));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Message contains an invalid target UUID", exception);
+            }
+        }
+        return List.copyOf(uuids);
     }
 
     private static void ensureWithinSizeLimit(final String message) {
