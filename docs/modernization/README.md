@@ -118,6 +118,24 @@ Still outstanding:
 - Player persistence now uses a plugin-wide coordinator keyed by UUID, so detached `JadedSyncPlayer` objects in the same Paper process share one revision sequence. Stale queued snapshots are discarded, rejected submissions do not invalidate an earlier accepted snapshot, and per-player Redis writes are serialized without holding the revision lock during network I/O. Per-player coordinator state is removed when its pending writes finish, avoiding an unbounded UUID-state cache. This is process-local ordering; cross-backend distributed write arbitration remains future work.
 - `PlayerPersistenceCoordinator` now has an injectable writer/executor seam, with Paper-module unit tests for stale queued snapshots, executor rejection rollback, independent UUIDs, and recovery after a failed Redis write. These tests exercise the ordering logic without requiring a live Paper server or Redis instance.
 
+### Distributed player-session fencing design
+
+The next persistence change must fence writes by the *current backend connection*, not merely by UUID or proxy login. A fresh opaque token is required for every successful Velocity `ServerConnectedEvent`, including backend transfers. Reusing a login-wide token would allow a delayed write from the previous Paper backend to pass after a server switch.
+
+The intended flow is:
+
+1. Velocity creates a cryptographically unpredictable session token for the player/backend connection and records the target backend name.
+2. A Redis Lua operation atomically installs the active session token and publishes a versioned `player.session` event containing the UUID, token, and target backend. Publishing must occur only after the active token is installed.
+3. Paper accepts the event only when its configured instance name matches the target backend. It associates the token with the currently loaded `JadedSyncPlayer`, or retains it briefly as pending join state if the player object has not finished loading. A late session event triggers a fresh persistence snapshot.
+4. Every Paper player write uses a Redis Lua compare-and-set operation that writes the player record only when the active session token still matches. The token is captured in the player object when that backend connection becomes active; old objects must never look up and adopt a newer token during a write.
+5. Velocity disconnect cleanup uses a second compare-and-delete script. It removes the session and active player cache only if the token being disconnected is still current, so a delayed old disconnect cannot delete a newer connection's record.
+6. Session transitions and disconnect cleanup must be ordered per UUID on the proxy side. A bounded, per-player serialized task chain (or an equivalent atomic generation protocol) is required; an unordered executor could let an older session-install operation overtake a newer one.
+
+The player Redis key remains an active-session cache, not durable offline storage. A missing/expired session token must fail closed (skip the write). Lease expiry and renewal need an explicit policy before TTLs are introduced; a TTL without token-checked renewal could silently disable persistence for an otherwise active player. Pub/Sub is only a notification mechanism, not the authority: Redis session state and Lua comparisons are authoritative, and Paper must be able to recover the active token from Redis after subscriber reconnects.
+
+Implementation is intentionally not claimed complete yet. The Velocity event ordering, Paper join/session handoff, Redis script atomicity, shutdown behavior, and stale disconnect races need tests before replacing the current unconditional write/delete paths.
+
+
 - Redis-backed integration tests, broader player/server model tests, and a formal external protocol schema remain outstanding. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
 This remains a partial modernization, not a release-ready build. Revalidate every change against the full source tree and both platform APIs before merging.
