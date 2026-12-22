@@ -122,8 +122,8 @@ public class ServerInstance {
         final Document integrationsDocument = integrationsValue instanceof Document value ? value : null;
         if (integrationsDocument != null) {
             for (final String integration : integrationsDocument.keySet()) {
-                final Document integrationDocument = integrationsDocument.get(integration, Document.class);
-                if (integrationDocument != null) {
+                final Object integrationValue = integrationsDocument.get(integration);
+                if (!integration.isBlank() && integrationValue instanceof Document integrationDocument) {
                     this.integrations.put(integration, integrationDocument.toJson());
                 }
             }

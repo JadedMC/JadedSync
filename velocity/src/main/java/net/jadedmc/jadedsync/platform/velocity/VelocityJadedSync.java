@@ -77,7 +77,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         final Object integrationsValue = document.get("integrations");
         final Document stored = integrationsValue instanceof Document value ? value : null;
         if (stored != null) stored.forEach((key, value) -> {
-            if (value instanceof Document data) integrations.put(key, data.toJson());
+            if (!key.isBlank() && value instanceof Document data) integrations.put(key, data.toJson());
         });
         return new PlayerSnapshot(UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
@@ -111,9 +111,10 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         final long heartbeat = longValue(document.get("heartbeat"), 0L);
         final String status = serverStatus(document.getString("status"), heartbeat, capacity, online);
         final Map<String, String> integrations = new HashMap<>();
-        final Document stored = document.get("integrations", Document.class);
+        final Object integrationsValue = document.get("integrations");
+        final Document stored = integrationsValue instanceof Document value ? value : null;
         if (stored != null) stored.forEach((key, value) -> {
-            if (value instanceof Document data) integrations.put(key, data.toJson());
+            if (!key.isBlank() && value instanceof Document data) integrations.put(key, data.toJson());
         });
         return new ServerSnapshot(Objects.requireNonNull(document.getString("serverName"), "Server name missing"),
                 Objects.requireNonNull(document.getString("address"), "Server address missing"),
