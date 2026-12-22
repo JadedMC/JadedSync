@@ -39,6 +39,13 @@ import java.util.concurrent.TimeUnit;
  * Manages the Redis connection and proxy registration subscription.
  */
 public class Redis implements AutoCloseable {
+    private static final String INSTALL_SESSION_SCRIPT =
+            "redis.call('SET', KEYS[1], ARGV[1]); " +
+            "redis.call('PUBLISH', KEYS[2], ARGV[2]); return 1";
+    private static final String DELETE_SESSION_SCRIPT =
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
+            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); return 1 " +
+            "else return 0 end";
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
@@ -101,6 +108,61 @@ public class Redis implements AutoCloseable {
         if (closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.del(key);
+        }
+    }
+
+    /**
+     * Atomically installs the active backend-session token and publishes its notification.
+     * Session transitions share the single message executor, preserving proxy event order.
+     */
+    public void installPlayerSessionAsync(final java.util.UUID playerId, final String token,
+                                          final String backend) {
+        if (closed) return;
+        final String sessionKey = "jadedsync:sessions:" + playerId;
+        final String notification = RedisMessage.encode("player.session",
+                new org.bson.Document("uuid", playerId.toString())
+                        .append("token", token).append("backend", backend));
+        try {
+            messageExecutor.execute(() -> {
+                if (closed) return;
+                try (Jedis jedis = jedisPool.getResource()) {
+                    jedis.eval(INSTALL_SESSION_SCRIPT,
+                            java.util.List.of(sessionKey, "jadedsync"),
+                            java.util.List.of(token, notification));
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Unable to install player session for {}: {}",
+                            playerId, exception.getMessage());
+                }
+            });
+        }
+        catch (RuntimeException exception) {
+            if (!closed) plugin.getLogger().warn("Unable to queue player session for {}: {}",
+                    playerId, exception.getMessage());
+        }
+    }
+
+    /** Deletes the session and active player cache only if the supplied token is still current. */
+    public void deletePlayerSessionAsync(final java.util.UUID playerId, final String token) {
+        if (closed || token == null) return;
+        try {
+            messageExecutor.execute(() -> {
+                if (closed) return;
+                try (Jedis jedis = jedisPool.getResource()) {
+                    jedis.eval(DELETE_SESSION_SCRIPT,
+                            java.util.List.of("jadedsync:sessions:" + playerId,
+                                    "jadedsync:players:" + playerId),
+                            java.util.List.of(token));
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Unable to clean up player session for {}: {}",
+                            playerId, exception.getMessage());
+                }
+            });
+        }
+        catch (RuntimeException exception) {
+            if (!closed) plugin.getLogger().warn("Unable to queue player session cleanup for {}: {}",
+                    playerId, exception.getMessage());
         }
     }
 
