@@ -156,6 +156,15 @@ public class ServerInstance {
     }
 
     /**
+     * Returns an immutable snapshot of all integration payloads stored for this
+     * server instance.
+     * @return Integration JSON keyed by integration identifier.
+     */
+    public Map<String, String> getIntegrations() {
+        return Map.copyOf(this.integrations);
+    }
+
+    /**
      * Get the last time (in ms since epoch) that the Instance sent a heartbeat message.
      * @return Last time a heartbeat message was sent.
      */
