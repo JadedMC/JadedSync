@@ -281,6 +281,7 @@ public class Redis implements AutoCloseable {
                 }
                 case "player.session" -> {
                     final RedisMessage.PlayerSession session = RedisMessage.readPlayerSession(payload);
+                    if (plugin.getInstanceMonitor() == null) return;
                     final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
                     if (!currentBackend.equals(session.backend())) return;
 
