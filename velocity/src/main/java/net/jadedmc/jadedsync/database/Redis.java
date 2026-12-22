@@ -347,7 +347,8 @@ public class Redis implements AutoCloseable {
 
         messageExecutor.shutdown();
         boolean terminated = false;
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        // Give accepted session transitions time to complete their bounded Redis retries.
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!terminated) {
             final long remaining = deadline - System.nanoTime();
             if (remaining <= 0) break;
@@ -361,7 +362,11 @@ public class Redis implements AutoCloseable {
 
         if (!terminated) {
             plugin.getLogger().warn("Redis message queue did not drain; forcing executor shutdown");
-            messageExecutor.shutdownNow();
+            final java.util.List<Runnable> abandonedTasks = messageExecutor.shutdownNow();
+            if (!abandonedTasks.isEmpty()) {
+                plugin.getLogger().warn("Abandoned {} queued Redis message tasks during shutdown",
+                        abandonedTasks.size());
+            }
             final long forcedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
             while (!terminated) {
                 final long remaining = forcedDeadline - System.nanoTime();
