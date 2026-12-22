@@ -90,7 +90,6 @@ public class Redis implements AutoCloseable {
     }
 
     public void del(String key) {
-        if (closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.del(key);
         }
