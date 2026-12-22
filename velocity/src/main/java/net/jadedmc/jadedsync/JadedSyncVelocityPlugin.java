@@ -30,6 +30,7 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.Player;
 import dev.dejvokep.boostedyaml.YamlDocument;
 import dev.dejvokep.boostedyaml.dvs.versioning.BasicVersioning;
 import dev.dejvokep.boostedyaml.settings.dumper.DumperSettings;
@@ -65,7 +66,7 @@ public class JadedSyncVelocityPlugin {
     private final Logger logger;
     private final ProxyServer proxyServer;
     private final Metrics.Factory metricsFactory;
-    private final ConcurrentMap<UUID, String> playerSessions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, PlayerSessionRef> playerSessions = new ConcurrentHashMap<>();
 
     @Inject
     public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
@@ -130,12 +131,20 @@ public class JadedSyncVelocityPlugin {
     }
 
     /** Stores the latest proxy-issued token for a player's active backend session. */
-    public void setPlayerSession(final UUID playerId, final String token) {
-        playerSessions.put(playerId, token);
+    public void setPlayerSession(final Player player, final String token) {
+        playerSessions.put(player.getUniqueId(), new PlayerSessionRef(player, token));
     }
 
-    /** Removes and returns the token for the session being disconnected. */
-    public String removePlayerSession(final UUID playerId) {
-        return playerSessions.remove(playerId);
+    /** Removes the token only when this exact proxy player session is still current. */
+    public String removePlayerSession(final Player player) {
+        final UUID playerId = player.getUniqueId();
+        final PlayerSessionRef session = playerSessions.get(playerId);
+        if (session == null || session.player() != player) {
+            return null;
+        }
+        return playerSessions.remove(playerId, session) ? session.token() : null;
+    }
+
+    private record PlayerSessionRef(Player player, String token) {
     }
 }
