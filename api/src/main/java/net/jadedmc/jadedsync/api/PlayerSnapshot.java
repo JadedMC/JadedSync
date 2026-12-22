@@ -8,20 +8,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Immutable, platform-independent view of a network player. */
-public record PlayerSnapshot(
-        UUID uniqueId,
-        String name,
-        String skin,
-        long joinedAt,
-        String server,
-        Map<String, String> integrationData) {
-
+public record PlayerSnapshot(UUID uniqueId, String name, String skin, long joinedAt,
+                             String server, Map<String, String> integrationData) {
     public PlayerSnapshot {
         Objects.requireNonNull(uniqueId, "uniqueId");
         Objects.requireNonNull(name, "name");
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
+        if (name.isBlank()) throw new IllegalArgumentException("name must not be blank");
         skin = Objects.requireNonNullElse(skin, "");
         server = Objects.requireNonNullElse(server, "");
         integrationData = Map.copyOf(Objects.requireNonNull(integrationData, "integrationData"));
