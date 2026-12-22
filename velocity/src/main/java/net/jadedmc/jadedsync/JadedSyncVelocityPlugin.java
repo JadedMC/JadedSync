@@ -47,7 +47,7 @@ import net.jadedmc.jadedsync.protocol.PlayerSessionRegistry;
 import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
-import javax.inject.Inject;
+import com.google.inject.Inject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
