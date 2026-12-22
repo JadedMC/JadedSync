@@ -113,33 +113,25 @@ Still outstanding:
 - Cached player discovery now reads values in bounded batches of 256 using Redis `MGET`, replacing the previous one-GET-per-player pattern while retaining cursor-based key discovery.
 - Player join lookups now carry a per-session token. Disconnect invalidates the token, and a delayed Redis result cannot install an old player object after the same UUID reconnects.
 - Player integration data is now validated when an integration callback returns, rather than failing later during asynchronous player serialization. Blank callback results normalize to an empty JSON object; null or malformed JSON fails immediately with the integration ID in the exception. Single-integration updates now perform one registry lookup instead of a contains-then-get sequence.
-- Persistence ordering is now coordinated per UUID across all `JadedSyncPlayer` objects in a single Paper process. It does not yet arbitrate writes across separate backend processes; that requires a distributed Redis-side concurrency strategy and remains an explicit follow-up.
-- The Velocity disconnect listener currently queues an unconditional deletion of `jadedsync:players:<uuid>`. Because that deletion runs asynchronously and backend writes are issued by separate processes, it can race with a reconnect or a final backend write. This key is therefore an active-session cache rather than durable offline storage. Cross-backend arbitration must fence both writes and disconnect cleanup with the same proxy-issued session token, using atomic Redis comparisons.
+- Persistence ordering is coordinated per UUID across all `JadedSyncPlayer` objects in a single Paper process, and every write now also carries the immutable proxy-issued backend-session token captured by that player object. Redis Lua compares the token and writes the player record atomically; stale backend writes are rejected across processes.
+- Velocity session installation and disconnect cleanup are serialized on its bounded Redis task executor. Disconnect cleanup uses an atomic compare-and-delete script against the active token before deleting `jadedsync:players:<uuid>`, preventing an old disconnect from deleting a newer session's data.
 - `JadedSyncPlayerMap` now enforces a one-to-one UUID/name index: replacing a UUID removes its previous name, and a normalized-name collision evicts the stale UUID entry. Focused tests cover case-insensitive lookup, UUID replacement, duplicate-name eviction, and stale-object removal.
-- Player persistence now uses a plugin-wide coordinator keyed by UUID, so detached `JadedSyncPlayer` objects in the same Paper process share one revision sequence. Stale queued snapshots are discarded, rejected submissions do not invalidate an earlier accepted snapshot, and per-player Redis writes are serialized without holding the revision lock during network I/O. Per-player coordinator state is removed when its pending writes finish, avoiding an unbounded UUID-state cache. This is process-local ordering; cross-backend distributed write arbitration remains future work.
+- Player persistence uses a plugin-wide coordinator keyed by UUID, so detached `JadedSyncPlayer` objects in the same Paper process share one revision sequence. Stale queued snapshots are discarded, rejected submissions do not invalidate an earlier accepted snapshot, and per-player Redis writes are serialized without holding the revision lock during network I/O. The Redis-side token comparison supplies cross-backend fencing; coordinator state is removed when pending writes finish.
 - `PlayerPersistenceCoordinator` now has an injectable writer/executor seam, with Paper-module unit tests for stale queued snapshots, executor rejection rollback, independent UUIDs, and recovery after a failed Redis write. These tests exercise the ordering logic without requiring a live Paper server or Redis instance.
 
-### Distributed player-session fencing implementation slice
+### Distributed player-session fencing
 
-The shared protocol module now defines a validated `PlayerSession` value and a `readPlayerSession` parser for the planned `player.session` notification payload (`uuid`, opaque `token`, and target `backend`). The parser rejects malformed UUIDs, blank/oversized tokens, whitespace in tokens, and blank/oversized backend names. Unit tests cover valid and invalid payloads. This is protocol groundwork only: Velocity does not yet issue session tokens, Paper does not yet consume them, and Redis writes/deletes are not yet fenced.
+The first end-to-end session-fencing implementation is now on `modernization`.
 
-### Distributed player-session fencing design
+- Velocity issues a fresh opaque UUID token for every successful backend connection, including transfers, and associates it with the exact proxy `Player` object.
+- Session installation is an atomic Redis Lua operation: it sets `jadedsync:sessions:<uuid>` before publishing the versioned `player.session` notification.
+- Velocity serializes session installation and disconnect cleanup through one bounded executor. A stale disconnect event cannot remove the token for a replacement proxy player object.
+- Paper reads the authoritative session key during its asynchronous join load. Pub/Sub is treated as a notification rather than authority; Paper also validates `player.session` messages against its configured backend name.
+- Each `JadedSyncPlayer` captures one token for its lifetime. It cannot be rebound to a different token, and a missing token fails closed rather than allowing an unfenced write.
+- Paper writes use a Redis Lua compare-and-set: the player record is updated only if the active session key still equals the captured token.
+- Velocity disconnect cleanup compares the same token and atomically removes both the session key and active player cache only when it is still current.
 
-The next persistence change must fence writes by the *current backend connection*, not merely by UUID or proxy login. A fresh opaque token is required for every successful Velocity `ServerConnectedEvent`, including backend transfers. Reusing a login-wide token would allow a delayed write from the previous Paper backend to pass after a server switch.
-
-The intended flow is:
-
-1. Velocity creates a cryptographically unpredictable session token for the player/backend connection and records the target backend name.
-2. A Redis Lua operation atomically installs the active session token and publishes a versioned `player.session` event containing the UUID, token, and target backend. Publishing must occur only after the active token is installed.
-3. Paper accepts the event only when its configured instance name matches the target backend. It associates the token with the currently loaded `JadedSyncPlayer`, or retains it briefly as pending join state if the player object has not finished loading. A late session event triggers a fresh persistence snapshot.
-4. Every Paper player write uses a Redis Lua compare-and-set operation that writes the player record only when the active session token still matches. The token is captured in the player object when that backend connection becomes active; old objects must never look up and adopt a newer token during a write.
-5. Velocity disconnect cleanup uses a second compare-and-delete script. It removes the session and active player cache only if the token being disconnected is still current, so a delayed old disconnect cannot delete a newer connection's record.
-6. Session transitions and disconnect cleanup must be ordered per UUID on the proxy side. A bounded, per-player serialized task chain (or an equivalent atomic generation protocol) is required; an unordered executor could let an older session-install operation overtake a newer one.
-
-The player Redis key remains an active-session cache, not durable offline storage. A missing/expired session token must fail closed (skip the write). Lease expiry and renewal need an explicit policy before TTLs are introduced; a TTL without token-checked renewal could silently disable persistence for an otherwise active player. Pub/Sub is only a notification mechanism, not the authority: Redis session state and Lua comparisons are authoritative, and Paper must be able to recover the active token from Redis after subscriber reconnects.
-
-Implementation is intentionally not claimed complete yet. The Velocity event ordering, Paper join/session handoff, Redis script atomicity, shutdown behavior, and stale disconnect races need tests before replacing the current unconditional write/delete paths.
-
+The player Redis key remains an active-session cache, not durable offline storage. Session tokens currently have no TTL; lease expiry and renewal need a separate policy before expiry is introduced. Redis Pub/Sub can be missed during subscriber outages, so join-time token reads are the recovery path. The implementation still needs integration tests against a real Redis instance and live Paper/Velocity lifecycle tests, especially for backend transfers, reconnects, and shutdown races.
 
 - Redis-backed integration tests, broader player/server model tests, and a formal external protocol schema remain outstanding. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
