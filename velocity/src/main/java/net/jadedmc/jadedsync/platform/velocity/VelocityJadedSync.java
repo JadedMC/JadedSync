@@ -270,7 +270,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                         for (String json : values) {
                             if (json == null || json.isBlank()) continue;
                             try {
-                                PlayerSnapshot snapshot = playerSnapshot(json);
+                                PlayerSnapshot snapshot = playerSnapshot(json, jedis);
                                 if (snapshot.name().equalsIgnoreCase(name.trim())) return Optional.of(snapshot);
                             }
                             catch (RuntimeException ignored) { }
@@ -292,7 +292,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                             .stream().map(id -> PLAYER_PREFIX + id).toList();
                     final List<String> values = jedis.mget(keys.toArray(String[]::new));
                     for (String json : values) if (json != null && !json.isBlank()) {
-                        try { result.add(playerSnapshot(json)); } catch (RuntimeException ignored) { }
+                        try { result.add(playerSnapshot(json, jedis)); } catch (RuntimeException ignored) { }
                     }
                 }
                 return List.copyOf(result);
