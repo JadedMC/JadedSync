@@ -62,8 +62,19 @@ public class ServerInstance {
         this.lastHeartbeat = heartbeat == null ? 0L : heartbeat;
         this.startTime = start == null ? 0L : start;
 
-        final List<String> documentTags = document.getList("tags", String.class);
-        this.tags = documentTags == null ? Set.of() : Set.copyOf(documentTags);
+        final List<?> documentTags = document.getList("tags", Object.class);
+        if (documentTags == null) {
+            this.tags = Set.of();
+        }
+        else {
+            final Set<String> validTags = new HashSet<>();
+            for (final Object tag : documentTags) {
+                if (tag instanceof String value && !value.isBlank()) {
+                    validTags.add(value);
+                }
+            }
+            this.tags = Set.copyOf(validTags);
+        }
 
         final String statusName = document.getString("status");
         if (lastHeartbeat <= 0 || System.currentTimeMillis() - lastHeartbeat > 90_000L) {
@@ -85,13 +96,16 @@ public class ServerInstance {
 
         // Load online players. Ignore malformed legacy entries instead of failing
         // the entire server discovery response.
-        final List<String> documentPlayers = document.getList("players", String.class);
+        final List<?> documentPlayers = document.getList("players", Object.class);
         if (documentPlayers != null) {
-            for (final String uuid : documentPlayers) {
+            for (final Object value : documentPlayers) {
+                if (!(value instanceof String uuid)) {
+                    continue;
+                }
                 try {
                     players.add(UUID.fromString(uuid));
                 }
-                catch (IllegalArgumentException ignored) {
+                catch (RuntimeException ignored) {
                     // Ignore invalid UUID values in persisted server metadata.
                 }
             }
