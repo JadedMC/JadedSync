@@ -59,6 +59,8 @@ public class Redis implements AutoCloseable {
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
+    // Velocity scheduler tasks are asynchronous and may overlap; serialize proxy server mutations here.
+    private final ExecutorService serverLifecycleExecutor;
     private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
     // Accessed only from Velocity scheduler tasks.
     private final Map<String, ServerInfo> registeredServers = new HashMap<>();
@@ -71,6 +73,12 @@ public class Redis implements AutoCloseable {
         this.messageExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(512), runnable -> {
                     final Thread thread = new Thread(runnable, "JadedSync-Redis-Messages");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
+        this.serverLifecycleExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(1_024), runnable -> {
+                    final Thread thread = new Thread(runnable, "JadedSync-Server-Lifecycle");
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
@@ -340,7 +348,7 @@ public class Redis implements AutoCloseable {
                 return;
             }
             try {
-                plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
+                serverLifecycleExecutor.execute(() -> {
                     try {
                         if (closed) return;
                         if (envelope.type().equals("server.register")) {
@@ -374,7 +382,7 @@ public class Redis implements AutoCloseable {
                     finally {
                         pendingMessageLimiter.release();
                     }
-                }).schedule();
+                });
             }
             catch (RuntimeException exception) {
                 pendingMessageLimiter.release();
@@ -450,7 +458,7 @@ public class Redis implements AutoCloseable {
             return;
         }
         try {
-            plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
+            serverLifecycleExecutor.execute(() -> {
                 try {
                     if (closed) return;
                     for (String name : new HashSet<>(registeredServers.keySet())) {
@@ -534,6 +542,24 @@ public class Redis implements AutoCloseable {
             if (thread.isAlive()) {
                 plugin.getLogger().warn("Redis subscriber did not stop within the shutdown timeout");
             }
+        }
+
+        serverLifecycleExecutor.shutdown();
+        boolean serverTasksTerminated = false;
+        final long serverDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!serverTasksTerminated) {
+            final long remaining = serverDeadline - System.nanoTime();
+            if (remaining <= 0) break;
+            try {
+                serverTasksTerminated = serverLifecycleExecutor.awaitTermination(remaining, TimeUnit.NANOSECONDS);
+            }
+            catch (InterruptedException exception) {
+                interrupted = true;
+            }
+        }
+        if (!serverTasksTerminated) {
+            plugin.getLogger().warn("Velocity server lifecycle queue did not drain; forcing executor shutdown");
+            serverLifecycleExecutor.shutdownNow();
         }
 
         messageExecutor.shutdown();
