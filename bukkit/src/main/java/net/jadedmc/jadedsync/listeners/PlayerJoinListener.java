@@ -87,6 +87,9 @@ public class PlayerJoinListener implements Listener {
                         newPlayer.syncData();
                     }
                     else {
+                        // A persisted player may have last been seen on another backend.
+                        // Refresh the server before the updated record is written to Redis.
+                        jadedSyncPlayer.setServer(plugin.getInstanceMonitor().getCurrentInstance().getName());
                         plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
                         plugin.getIntegrationManager().getIntegrations()
                                 .forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
