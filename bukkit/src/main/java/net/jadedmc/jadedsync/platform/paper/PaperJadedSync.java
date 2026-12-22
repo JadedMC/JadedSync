@@ -14,6 +14,7 @@ import net.jadedmc.jadedsync.protocol.RecipientIds;
 import org.bson.Document;
 
 import java.util.*;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
@@ -90,7 +91,7 @@ public final class PaperJadedSync implements JadedSync {
                 UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
                 document.getString("skin"),
-                longValue(document.get("joinedTime"), 0L),
+                Instant.ofEpochMilli(longValue(document.get("joinedTime"), 0L)),
                 document.getString("server"),
                 integrationData);
     }
@@ -106,8 +107,8 @@ public final class PaperJadedSync implements JadedSync {
 
     private ServerSnapshot snapshot(final ServerInstance instance) {
         return new ServerSnapshot(instance.getName(), instance.getAddress(), instance.getPort(),
-                instance.getStatus().name(), instance.getCapacity(), instance.getOnline(),
-                instance.getStartTime(), instance.getLastHeartbeat(), instance.getVersion(),
+                ServerStatus.from(instance.getStatus().name()), instance.getCapacity(), instance.getOnline(),
+                Instant.ofEpochMilli(instance.getStartTime()), Instant.ofEpochMilli(instance.getLastHeartbeat()), instance.getVersion(),
                 instance.getPlayers(), List.copyOf(instance.getTags()), instance.getIntegrations());
     }
 
@@ -189,8 +190,8 @@ public final class PaperJadedSync implements JadedSync {
             final int online = onlinePlayers.size();
             final String status = capacity > 0 && online >= capacity ? "FULL" : current.getStatus().name();
             return Optional.of(new ServerSnapshot(current.getName(), current.getAddress(), current.getPort(),
-                    status, capacity, online, current.getStartTime(),
-                    System.currentTimeMillis(), current.getVersion(), onlinePlayers,
+                    ServerStatus.from(status), capacity, online, Instant.ofEpochMilli(current.getStartTime()),
+                    Instant.now(), current.getVersion(), onlinePlayers,
                     List.copyOf(current.getTags()), integrations));
         }
 

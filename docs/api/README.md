@@ -152,9 +152,9 @@ live view of its connected players. Server discovery and player counts are
 best-effort snapshots and may change immediately after they are read.
 `find()` returns `Optional.empty()` for a missing or malformed server record;
 `findAll()` skips malformed records. Redis and executor failures still complete
-the returned stage exceptionally. The status string uses `ONLINE`, `FULL`, `UNRESPONSIVE`, `CLOSED`, or
-`MAINTENANCE` for known backend states; `UNKNOWN` represents an absent or
-unrecognized status. Paper's live `current()` snapshot reports `FULL` when
+the returned stage exceptionally. The `ServerSnapshot.status()` value is a `ServerStatus` enum: `ONLINE`,
+`FULL`, `UNRESPONSIVE`, `CLOSED`, `MAINTENANCE`, or `UNKNOWN`. Unknown or
+missing stored values map to `ServerStatus.UNKNOWN`. Paper's live `current()` snapshot reports `FULL` when
 the backend has reached its configured positive capacity. `findAll()` includes each Redis backend key at most once and has no
 guaranteed ordering.
 
@@ -193,7 +193,10 @@ recorded online player UUIDs, tags, and available integration payloads;
 Paper's `current()` snapshot reads the live online player list and current
 integration cache. Integration values are serialized JSON strings keyed by
 integration identifier; callers can parse them using their preferred JSON
-library. Snapshot timestamps are Unix epoch milliseconds.
+library. Snapshot timestamps use `java.time.Instant`. Player `joinedAt`, server
+`startedAt`, and `lastHeartbeat` are converted from the Redis records' Unix
+epoch-millisecond values at the platform boundary; callers do not need to
+track or convert timestamp units.
 
 ## Threading and lifecycle
 

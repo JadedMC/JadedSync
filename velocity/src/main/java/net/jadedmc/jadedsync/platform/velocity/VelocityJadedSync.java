@@ -11,6 +11,7 @@ import org.bson.Document;
 import redis.clients.jedis.Jedis;
 
 import java.util.*;
+import java.time.Instant;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -110,7 +111,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         });
         return new PlayerSnapshot(UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
-                document.getString("skin"), longValue(document.get("joinedTime"), 0L),
+                document.getString("skin"), Instant.ofEpochMilli(longValue(document.get("joinedTime"), 0L)),
                 document.getString("server"), integrations);
     }
 
@@ -150,7 +151,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         final int capacity = Math.max(0, integerValue(document.get("capacity"), 0));
         final int online = Math.max(0, integerValue(document.get("online"), 0));
         final long heartbeat = longValue(document.get("heartbeat"), 0L);
-        final String status = serverStatus(document.getString("status"), heartbeat, capacity, online);
+        final ServerStatus status = serverStatus(document.getString("status"), heartbeat, capacity, online);
         final Map<String, String> integrations = new HashMap<>();
         final Object integrationsValue = document.get("integrations");
         final Document stored = integrationsValue instanceof Document value ? value : null;
@@ -161,8 +162,8 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 Objects.requireNonNull(document.getString("address"), "Server address missing"),
                 integerValue(document.get("port"), 0), status,
                 capacity, online,
-                longValue(document.get("startTime"), 0L),
-                heartbeat,
+                Instant.ofEpochMilli(longValue(document.get("startTime"), 0L)),
+                Instant.ofEpochMilli(heartbeat),
                 document.getString("version"), playerIds, tags, integrations);
     }
 
@@ -170,21 +171,18 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
      * Mirrors Paper's derived server status so both platform adapters expose
      * the same health and capacity semantics for shared Redis metadata.
      */
-    private String serverStatus(final String storedStatus, final long heartbeat,
+    private ServerStatus serverStatus(final String storedStatus, final long heartbeat,
                                 final int capacity, final int online) {
         if (ServerHeartbeat.isStale(heartbeat, System.currentTimeMillis())) {
-            return "UNRESPONSIVE";
+            return ServerStatus.UNRESPONSIVE;
         }
         if (capacity > 0 && online >= capacity) {
-            return "FULL";
+            return ServerStatus.FULL;
         }
         if (storedStatus == null) {
-            return "ONLINE";
+            return ServerStatus.ONLINE;
         }
-        return switch (storedStatus) {
-            case "ONLINE", "FULL", "UNRESPONSIVE", "CLOSED", "MAINTENANCE" -> storedStatus;
-            default -> "ONLINE";
-        };
+        return ServerStatus.from(storedStatus);
     }
 
     private final class Players implements PlayerService {
