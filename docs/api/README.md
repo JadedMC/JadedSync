@@ -30,17 +30,9 @@ third-party builds can resolve the artifact without installing it locally.
 
 ## Access
 
-On Paper:
-
-```java
-JadedSync api = jadedSyncPlugin.getAPI();
-```
-
-On Velocity:
-
-```java
-JadedSync api = jadedSyncPlugin.getAPI();
-```
+Both platform plugin instances implement `JadedSyncProvider`. Obtain the
+provider through the platform's plugin manager, then call `getAPI()`; complete
+examples for each platform are in [Runtime discovery](#runtime-discovery).
 
 The returned type is `net.jadedmc.jadedsync.api.JadedSync`. Consumers should
 depend on `net.jadedmc:api` rather than `common`, platform adapter classes, or the shaded plugin JAR. The `common` module is an internal implementation module. The API is owned by the JadedSync plugin and must not be used after
