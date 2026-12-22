@@ -219,6 +219,10 @@ public class CurrentInstance {
      * Sends a heartbeat message to Redis, containing various data about the instance.
      */
     public void heartbeat() {
+        if (!plugin.getRedis().isSet()) {
+            return;
+        }
+
         final Document document = new Document()
                 .append("serverName", name)
                 .append("status", getStatus().toString())
@@ -229,7 +233,7 @@ public class CurrentInstance {
                 .append("port", getPort())
                 .append("startTime", getStartTime())
                 .append("version", this.version)
-                .append("tags", this.tags);
+                .append("tags", new ArrayList<>(this.tags));
 
         // Add all online players to the document.
         final List<String> players = new ArrayList<>();
@@ -258,8 +262,17 @@ public class CurrentInstance {
         }
         document.append("integrations", integrationsDocument);
 
+        final String json = document.toJson();
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            plugin.getRedis().set("jadedsync:servers:backend:" + this.name, document.toJson());
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            try {
+                plugin.getRedis().set("jadedsync:servers:backend:" + this.name, json);
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Unable to publish instance heartbeat: " + exception.getMessage());
+            }
         });
     }
 
