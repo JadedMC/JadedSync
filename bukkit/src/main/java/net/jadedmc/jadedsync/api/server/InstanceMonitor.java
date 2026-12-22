@@ -21,7 +21,7 @@
 package net.jadedmc.jadedsync.api.server;
 
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
-import net.jadedmc.jadedsync.database.RedisMessage;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import org.jetbrains.annotations.NotNull;
 import redis.clients.jedis.Jedis;
