@@ -344,17 +344,29 @@ public class Redis implements AutoCloseable {
                     try {
                         if (closed) return;
                         if (envelope.type().equals("server.register")) {
-                            if (plugin.getProxyServer().getServer(name).isEmpty()) {
+                            final ServerInfo registered = registeredServers.get(name);
+                            if (registered != null) {
+                                // A backend can restart at a new address while retaining its
+                                // logical name. Replace only the registration we own.
+                                if (!registered.getAddress().equals(server.getAddress())) {
+                                    plugin.getProxyServer().unregisterServer(registered);
+                                    plugin.getProxyServer().registerServer(server);
+                                    registeredServers.put(name, server);
+                                }
+                            }
+                            else if (plugin.getProxyServer().getServer(name).isEmpty()) {
+                                // Never take ownership of a statically configured or
+                                // third-party registration with the same name.
                                 plugin.getProxyServer().registerServer(server);
                                 registeredServers.put(name, server);
                             }
                         }
                         else {
-                            // Only unregister servers that this Redis manager registered.
-                            // A statically configured or third-party server with the same
-                            // name must remain under its owner's control.
-                            final ServerInfo registered = registeredServers.remove(name);
-                            if (registered != null) {
+                            // Ignore stale unregister events for an older backend address.
+                            // Only remove the exact registration this manager currently owns.
+                            final ServerInfo registered = registeredServers.get(name);
+                            if (registered != null && registered.getAddress().equals(server.getAddress())) {
+                                registeredServers.remove(name);
                                 plugin.getProxyServer().unregisterServer(registered);
                             }
                         }
@@ -451,12 +463,21 @@ public class Redis implements AutoCloseable {
                     }
                     for (Map.Entry<String, ServerInfo> entry : activeServers.entrySet()) {
                         final String name = entry.getKey();
-                        if (registeredServers.containsKey(name)
-                                || plugin.getProxyServer().getServer(name).isPresent()) {
+                        final ServerInfo active = entry.getValue();
+                        final ServerInfo registered = registeredServers.get(name);
+                        if (registered != null) {
+                            if (!registered.getAddress().equals(active.getAddress())) {
+                                plugin.getProxyServer().unregisterServer(registered);
+                                plugin.getProxyServer().registerServer(active);
+                                registeredServers.put(name, active);
+                            }
                             continue;
                         }
-                        plugin.getProxyServer().registerServer(entry.getValue());
-                        registeredServers.put(name, entry.getValue());
+                        if (plugin.getProxyServer().getServer(name).isPresent()) {
+                            continue;
+                        }
+                        plugin.getProxyServer().registerServer(active);
+                        registeredServers.put(name, active);
                     }
                 }
                 finally {
