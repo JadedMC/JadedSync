@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 /** Loads player state only after the proxy has established this backend session. */
 public class PlayerJoinListener implements Listener {
     private static final int MAX_LOOKUP_RETRIES = 3;
+    private static final int MAX_SESSION_WAIT_RETRIES = 30;
     private static final long LOOKUP_RETRY_DELAY_TICKS = 20L;
 
     private final PendingPlayerJoins pendingJoins = new PendingPlayerJoins();
@@ -49,7 +50,7 @@ public class PlayerJoinListener implements Listener {
 
         final UUID playerId = player.getUniqueId();
         final Object joinToken = pendingJoins.begin(playerId);
-        loadPlayer(player, joinToken, null, 0);
+        loadPlayer(player, joinToken, null, 0, 0);
     }
 
     /**
@@ -61,7 +62,7 @@ public class PlayerJoinListener implements Listener {
         final Object joinToken = pendingJoins.current(playerId);
         if (!player.isOnline() || !plugin.isEnabled()) return;
         if (joinToken != null) {
-            loadPlayer(player, joinToken, sessionToken, 0);
+            loadPlayer(player, joinToken, sessionToken, 0, 0);
             return;
         }
 
@@ -99,7 +100,7 @@ public class PlayerJoinListener implements Listener {
     }
 
     private void loadPlayer(final Player player, final Object joinToken, final String suppliedToken,
-                            final int retryAttempt) {
+                            final int retryAttempt, final int sessionWaitAttempt) {
         final UUID playerId = player.getUniqueId();
         try {
             CompletableFuture.supplyAsync(() -> {
@@ -118,7 +119,8 @@ public class PlayerJoinListener implements Listener {
                 }
                 try {
                     plugin.getServer().getScheduler().runTask(plugin,
-                            () -> completeJoin(player, joinToken, loadedPlayer, exception, suppliedToken, retryAttempt));
+                            () -> completeJoin(player, joinToken, loadedPlayer, exception, suppliedToken,
+                                    retryAttempt, sessionWaitAttempt));
                 }
                 catch (RuntimeException exceptionDuringShutdown) {
                     pendingJoins.complete(playerId, joinToken);
@@ -135,7 +137,7 @@ public class PlayerJoinListener implements Listener {
 
     private void completeJoin(final Player player, final Object joinToken,
                               final LoadedPlayer loadedPlayer, final Throwable exception,
-                              final String suppliedToken, final int retryAttempt) {
+                              final String suppliedToken, final int retryAttempt, final int sessionWaitAttempt) {
         final UUID playerId = player.getUniqueId();
         if (!pendingJoins.isCurrent(playerId, joinToken)) return;
         if (!plugin.isEnabled() || !player.isOnline()) {
@@ -150,7 +152,7 @@ public class PlayerJoinListener implements Listener {
                     plugin.getServer().getScheduler().runTaskLater(plugin,
                             () -> {
                                 if (pendingJoins.isCurrent(playerId, joinToken) && player.isOnline() && plugin.isEnabled()) {
-                                    loadPlayer(player, joinToken, suppliedToken, retryAttempt + 1);
+                                    loadPlayer(player, joinToken, suppliedToken, retryAttempt + 1, sessionWaitAttempt);
                                 }
                             }, LOOKUP_RETRY_DELAY_TICKS);
                 }
@@ -166,9 +168,31 @@ public class PlayerJoinListener implements Listener {
             }
             return;
         }
-        // A missing session means Velocity's ServerConnectedEvent has not completed
-        // its Redis install yet. Keep the join pending; the player.session event retries it.
-        if (loadedPlayer == null) return;
+        // Pub/Sub is transient: if Paper was disconnected when Velocity published
+        // player.session, no notification will arrive to resume this join. Poll the
+        // authoritative session keys with bounded retries rather than waiting forever.
+        if (loadedPlayer == null) {
+            if (sessionWaitAttempt < MAX_SESSION_WAIT_RETRIES) {
+                try {
+                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                        if (pendingJoins.isCurrent(playerId, joinToken) && player.isOnline() && plugin.isEnabled()) {
+                            loadPlayer(player, joinToken, suppliedToken, retryAttempt, sessionWaitAttempt + 1);
+                        }
+                    }, LOOKUP_RETRY_DELAY_TICKS);
+                }
+                catch (RuntimeException schedulingFailure) {
+                    pendingJoins.complete(playerId, joinToken);
+                    plugin.getLogger().warning("Unable to schedule session lookup retry: "
+                            + schedulingFailure.getMessage());
+                }
+            }
+            else {
+                pendingJoins.complete(playerId, joinToken);
+                plugin.getLogger().warning("Player session did not become available within "
+                        + MAX_SESSION_WAIT_RETRIES + " seconds for " + playerId);
+            }
+            return;
+        }
         if (!pendingJoins.complete(playerId, joinToken)) return;
 
         final JadedSyncPlayer jadedSyncPlayer = loadedPlayer.player();
