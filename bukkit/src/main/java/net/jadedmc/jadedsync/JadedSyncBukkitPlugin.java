@@ -33,6 +33,8 @@ import net.jadedmc.jadedsync.commands.AbstractCommand;
 import net.jadedmc.jadedsync.config.ConfigManager;
 import net.jadedmc.jadedsync.config.HookManager;
 import net.jadedmc.jadedsync.database.Redis;
+import net.jadedmc.jadedsync.database.RedisMessage;
+import org.bson.Document;
 import net.jadedmc.jadedsync.listeners.PlayerJoinListener;
 import net.jadedmc.jadedsync.listeners.PlayerQuitListener;
 import net.jadedmc.jadedsync.utils.gui.GUIListeners;
@@ -83,7 +85,12 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
         if (redis != null) {
             try {
                 if (instanceMonitor != null && redis.isSet()) {
-                    redis.del("jadedsync:servers:backend:" + instanceMonitor.getCurrentInstance().getName());
+                    final var current = instanceMonitor.getCurrentInstance();
+                    redis.publish("jadedsync", RedisMessage.encode("server.unregister",
+                            new Document("name", current.getName())
+                                    .append("address", current.getAddress())
+                                    .append("port", current.getPort())));
+                    redis.del("jadedsync:servers:backend:" + current.getName());
                 }
             }
             catch (RuntimeException exception) {
