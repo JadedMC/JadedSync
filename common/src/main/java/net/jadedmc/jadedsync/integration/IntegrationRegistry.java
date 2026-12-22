@@ -96,7 +96,7 @@ public final class IntegrationRegistry implements IntegrationService {
     }
 
     private static String validateId(final String value) {
-        if (value == null || !ID_PATTERN.matches(value)) {
+        if (value == null || !value.matches(ID_PATTERN)) {
             throw new IllegalArgumentException("Integration ID must match " + ID_PATTERN);
         }
         return value;
