@@ -71,7 +71,7 @@ best-effort snapshots and may change immediately after they are read.
 the returned stage exceptionally. The status string uses `ONLINE`, `FULL`, `UNRESPONSIVE`, `CLOSED`, or
 `MAINTENANCE` for known backend states; `UNKNOWN` represents an absent or
 unrecognized status. Paper's live `current()` snapshot reports `FULL` when
-the backend has reached its configured positive capacity. `findAll()` has no
+the backend has reached its configured positive capacity. `findAll()` includes each Redis backend key at most once and has no
 guaranteed ordering.
 
 ## Messaging and transfers

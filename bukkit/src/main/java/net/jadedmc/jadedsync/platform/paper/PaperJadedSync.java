@@ -205,15 +205,18 @@ public final class PaperJadedSync implements JadedSync {
         @Override
         public CompletionStage<List<ServerSnapshot>> findAll() {
             return submit(() -> {
-                final List<ServerSnapshot> result = new ArrayList<>();
+                final Map<String, ServerSnapshot> result = new LinkedHashMap<>();
+                final Set<String> visitedKeys = new HashSet<>();
                 redis().forEachMatchingValue(SERVER_PREFIX + "*", (key, json) -> {
-                    try { result.add(snapshot(new ServerInstance(json))); }
+                    // Redis SCAN is allowed to return the same key more than once.
+                    if (!visitedKeys.add(key)) return true;
+                    try { result.put(key, snapshot(new ServerInstance(json))); }
                     catch (RuntimeException exception) {
                         plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
                     }
                     return true;
                 });
-                return List.copyOf(result);
+                return List.copyOf(result.values());
             });
         }
 

@@ -239,22 +239,25 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
 
         @Override public CompletionStage<List<ServerSnapshot>> findAll() {
             return submit(() -> withRedis(jedis -> {
-                final List<ServerSnapshot> result = new ArrayList<>();
+                final Map<String, ServerSnapshot> result = new LinkedHashMap<>();
+                final Set<String> visitedKeys = new HashSet<>();
                 String cursor = "0";
                 do {
                     var scan = jedis.scan(cursor, new redis.clients.jedis.params.ScanParams().match(SERVER_PREFIX + "*").count(BATCH_SIZE));
-                    final List<String> keys = scan.getResult();
+                    final List<String> keys = scan.getResult().stream().filter(visitedKeys::add).toList();
                     for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
                         final List<String> batch = keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()));
-                        for (String json : jedis.mget(batch.toArray(String[]::new))) {
+                        final List<String> values = jedis.mget(batch.toArray(String[]::new));
+                        for (int i = 0; i < batch.size(); i++) {
+                            final String json = values.get(i);
                             if (json == null || json.isBlank()) continue;
-                            try { result.add(serverSnapshot(json)); }
+                            try { result.put(batch.get(i), serverSnapshot(json)); }
                             catch (RuntimeException ignored) { }
                         }
                     }
                     cursor = scan.getCursor();
                 } while (!"0".equals(cursor));
-                return List.copyOf(result);
+                return List.copyOf(result.values());
             }));
         }
 
