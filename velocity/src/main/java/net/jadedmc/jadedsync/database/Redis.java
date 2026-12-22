@@ -149,21 +149,27 @@ public class Redis implements AutoCloseable {
 
     private void handleMessage(final String message) {
         if (closed) return;
-        final String[] args = message.split(" ", 3);
-        if (args.length < 3 || !args[0].equalsIgnoreCase("proxy")) return;
-
-        final String action = args[1].toLowerCase(java.util.Locale.ROOT);
-        if (!action.equals("register") && !action.equals("remove")) return;
 
         try {
+            final RedisMessage.Envelope envelope = RedisMessage.decode(message);
+            if (!envelope.type().equals("server.register") && !envelope.type().equals("server.unregister")) {
+                return;
+            }
+
+            final String backendName = envelope.payload().getString("name");
+            if (backendName == null || backendName.isBlank()) {
+                plugin.getLogger().warn("Ignoring server lifecycle message without a backend name");
+                return;
+            }
+
             // Never issue commands on the subscribed connection. Fetch metadata from
             // the pool on this worker, then touch Velocity only on its scheduler.
             final String json;
             try (Jedis jedis = jedisPool.getResource()) {
-                json = jedis.get("jadedsync:servers:backend:" + args[2]);
+                json = jedis.get("jadedsync:servers:backend:" + backendName);
             }
             if (json == null) {
-                plugin.getLogger().warn("No Redis metadata found for backend '{}'", args[2]);
+                plugin.getLogger().warn("No Redis metadata found for backend '{}'", backendName);
                 return;
             }
 
@@ -172,14 +178,14 @@ public class Redis implements AutoCloseable {
             final String address = instance.getString("address");
             final Integer port = instance.getInteger("port");
             if (name == null || address == null || port == null || port < 1 || port > 65535) {
-                plugin.getLogger().warn("Ignoring incomplete backend metadata for '{}'", args[2]);
+                plugin.getLogger().warn("Ignoring incomplete backend metadata for '{}'", backendName);
                 return;
             }
 
             final ServerInfo server = new ServerInfo(name, new InetSocketAddress(address, port));
             plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
                 if (closed) return;
-                if (action.equals("register")) {
+                if (envelope.type().equals("server.register")) {
                     plugin.getProxyServer().registerServer(server);
                 }
                 else {
@@ -187,8 +193,11 @@ public class Redis implements AutoCloseable {
                 }
             }).schedule();
         }
+        catch (IllegalArgumentException exception) {
+            plugin.getLogger().warn("Ignoring invalid Redis message: {}", exception.getMessage());
+        }
         catch (RuntimeException exception) {
-            plugin.getLogger().warn("Unable to process Redis proxy message: {}", exception.getMessage());
+            plugin.getLogger().warn("Unable to process Redis message: {}", exception.getMessage());
         }
     }
 
