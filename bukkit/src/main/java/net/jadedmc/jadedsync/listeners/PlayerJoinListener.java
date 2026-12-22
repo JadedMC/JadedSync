@@ -69,14 +69,25 @@ public class PlayerJoinListener implements Listener {
             plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.FULL);
         }
 
-        JadedSyncAPI.getPlayerAsync(player.getUniqueId()).whenComplete((jadedSyncPlayer, exception) -> {
-            // A Redis lookup may finish after the player or plugin has disconnected.
+        final java.util.UUID playerId = player.getUniqueId();
+        final Object joinToken = new Object();
+        pendingJoins.put(playerId, joinToken);
+
+        JadedSyncAPI.getPlayerAsync(playerId).whenComplete((jadedSyncPlayer, exception) -> {
+            // A Redis lookup may finish after the player has quit and rejoined.
             if (!plugin.isEnabled()) {
+                pendingJoins.remove(playerId, joinToken);
                 return;
             }
 
             try {
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    // Only the newest connection session may install cached player state.
+                    if (pendingJoins.get(playerId) != joinToken) {
+                        return;
+                    }
+                    pendingJoins.remove(playerId, joinToken);
+
                     if (!plugin.isEnabled() || !player.isOnline()) {
                         return;
                     }
@@ -86,7 +97,6 @@ public class PlayerJoinListener implements Listener {
                         return;
                     }
 
-                    // Create a new player if no persisted player data exists.
                     if (jadedSyncPlayer == null) {
                         final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
                         plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
@@ -95,8 +105,6 @@ public class PlayerJoinListener implements Listener {
                         newPlayer.syncData();
                     }
                     else {
-                        // A persisted player may have last been seen on another backend.
-                        // Refresh the server before the updated record is written to Redis.
                         jadedSyncPlayer.setServer(plugin.getInstanceMonitor().getCurrentInstance().getName());
                         plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
                         plugin.getIntegrationManager().getIntegrations()
@@ -107,6 +115,7 @@ public class PlayerJoinListener implements Listener {
                 });
             }
             catch (RuntimeException exceptionDuringShutdown) {
+                pendingJoins.remove(playerId, joinToken);
                 plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
             }
         });
