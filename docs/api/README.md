@@ -2,7 +2,31 @@
 
 JadedSync exposes a platform-neutral Java API from both the Paper and Velocity
 plugin instances. The shared interfaces and immutable snapshot types live in
-the standalone `api` Maven module (artifact `net.jadedmc:api`). The API artifact has no platform or Redis implementation dependencies.
+the standalone `api` Maven module (artifact `net.jadedmc:api`). The API artifact has no platform or Redis implementation dependencies. It is currently built from source rather than published to a remote Maven repository.
+
+## Compile-time dependency
+
+The API artifact is not currently published to a remote Maven repository. To
+install just this standalone artifact into your local Maven repository, clone
+the JadedSync repository and run:
+
+```shell
+mvn --batch-mode --no-transfer-progress -f api/pom.xml install
+```
+
+This builds only the API module and requires Java 21 or newer. Then add this
+dependency to your integration:
+
+```xml
+<dependency>
+    <groupId>net.jadedmc</groupId>
+    <artifactId>api</artifactId>
+    <version>0.1-SNAPSHOT</version>
+</dependency>
+```
+
+A remote repository and release publication process will be needed before
+third-party builds can resolve the artifact without installing it locally.
 
 ## Access
 
