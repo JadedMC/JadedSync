@@ -151,6 +151,31 @@ public class Redis implements AutoCloseable {
     }
 
     /**
+     * Reads multiple keys in one Redis round trip.
+     *
+     * @param keys Keys to read.
+     * @return An immutable map containing keys that currently have values.
+     */
+    public Map<String, String> getMany(@NotNull final Collection<String> keys) {
+        if (jedisPool == null || closed || keys.isEmpty()) {
+            return Map.of();
+        }
+
+        final List<String> keyList = new ArrayList<>(keys);
+        try (Jedis jedis = jedisPool.getResource()) {
+            final List<String> values = jedis.mget(keyList.toArray(new String[0]));
+            final Map<String, String> result = new LinkedHashMap<>();
+            for (int i = 0; i < keyList.size(); i++) {
+                final String value = values.get(i);
+                if (value != null) {
+                    result.put(keyList.get(i), value);
+                }
+            }
+            return Collections.unmodifiableMap(result);
+        }
+    }
+
+    /**
      * Iterates matching keys without blocking Redis with the O(N) KEYS command.
      * The returned set is a point-in-time best-effort snapshot while keys may change.
      */
