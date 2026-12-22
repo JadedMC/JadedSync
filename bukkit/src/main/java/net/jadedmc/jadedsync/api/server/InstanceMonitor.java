@@ -171,6 +171,15 @@ public class InstanceMonitor implements AutoCloseable {
         }
         closed = true;
         scheduledTasks.forEach(BukkitTask::cancel);
-        executor.shutdownNow();
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+        }
+        catch (InterruptedException exception) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 }
