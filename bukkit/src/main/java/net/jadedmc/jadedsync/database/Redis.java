@@ -279,6 +279,23 @@ public class Redis implements AutoCloseable {
                     final InstanceStatus status = InstanceStatus.valueOf(statusName);
                     plugin.getInstanceMonitor().getCurrentInstance().setStatus(status);
                 }
+                case "player.session" -> {
+                    final RedisMessage.PlayerSession session = RedisMessage.readPlayerSession(payload);
+                    final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
+                    if (!currentBackend.equals(session.backend())) return;
+
+                    // Pub/Sub can arrive before or after PlayerJoinEvent. Join also reads the
+                    // authoritative Redis session key, so this path safely refreshes an already
+                    // initialized local object without ever changing its token.
+                    final Player player = Bukkit.getPlayer(session.playerId());
+                    if (player == null) return;
+                    final net.jadedmc.jadedsync.api.player.JadedSyncPlayer localPlayer =
+                            plugin.getJadedSyncPlayerManager().getPlayer(session.playerId());
+                    if (localPlayer != null) {
+                        localPlayer.bindSessionToken(session.token());
+                        localPlayer.syncData();
+                    }
+                }
                 case "player.connect" -> {
                     final List<UUID> uuids = RedisMessage.readTargetUuids(payload);
                     final String server = payload.getString("server");
