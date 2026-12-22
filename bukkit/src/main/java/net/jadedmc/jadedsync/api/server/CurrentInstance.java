@@ -302,20 +302,57 @@ public class CurrentInstance {
      * Updates the cached data for a specific integration.
      * @param integration ID of the integration to update.
      */
-    public void updateIntegration(@NotNull final String integration) {
-        // Makes sure the integration exists before trying to update it.
-        if(!JadedSyncAPI.hasIntegration(integration)) {
+    public void updateIntegration(@NotNull final String integrationId) {
+        final net.jadedmc.jadedsync.api.integration.Integration integration =
+                plugin.getIntegrationManager().getIntegration(integrationId);
+        if (integration == null) {
             return;
         }
 
-        // Updates the data saved by the integration.
-        this.integrations.put(integration, plugin.getIntegrationManager().getIntegration(integration).getServerIntegration(this));
+        this.integrations.put(integration.getId(), readIntegrationData(integration));
     }
 
     /**
-     * Updates the cached data for all integrations.
+     * Updates the cached data for all integrations independently. A failing
+     * integration must not prevent other integrations or the server heartbeat
+     * from being refreshed.
      */
     public void updateIntegrations() {
-        plugin.getIntegrationManager().getIntegrations().forEach(integration -> this.integrations.put(integration.getId(), integration.getServerIntegration(this)));
+        for (final net.jadedmc.jadedsync.api.integration.Integration integration
+                : plugin.getIntegrationManager().getIntegrations()) {
+            try {
+                this.integrations.put(integration.getId(), readIntegrationData(integration));
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Unable to refresh server integration '"
+                        + integration.getId() + "': " + exception.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Reads and validates an integration's JSON object before it enters server state.
+     * Keeping only validated JSON prevents a bad integration payload from breaking
+     * heartbeat serialization later on the asynchronous Redis write path.
+     */
+    private String readIntegrationData(
+            @NotNull final net.jadedmc.jadedsync.api.integration.Integration integration) {
+        final String integrationId = integration.getId();
+        final String json = Objects.requireNonNull(integration.getServerIntegration(this),
+                "Integration '" + integrationId + "' returned null server data");
+
+        if (json.isBlank()) {
+            return "{}";
+        }
+
+        try {
+            Document.parse(json);
+        }
+        catch (RuntimeException exception) {
+            throw new IllegalStateException("Integration '" + integrationId
+                    + "' returned invalid server JSON", exception);
+        }
+
+        return json;
     }
 }
