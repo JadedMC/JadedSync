@@ -92,6 +92,10 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
             try { playerIds.add(UUID.fromString(id)); } catch (IllegalArgumentException ignored) { }
         }
         final List<String> tags = Optional.ofNullable(document.getList("tags", String.class)).orElse(List.of());
+        final int capacity = document.getInteger("capacity", 0);
+        final int online = document.getInteger("online", 0);
+        final long heartbeat = Optional.ofNullable(document.getLong("heartbeat")).orElse(0L);
+        final String status = serverStatus(document.getString("status"), heartbeat, capacity, online);
         final Map<String, String> integrations = new HashMap<>();
         final Document stored = document.get("integrations", Document.class);
         if (stored != null) stored.forEach((key, value) -> {
@@ -99,11 +103,32 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         });
         return new ServerSnapshot(Objects.requireNonNull(document.getString("serverName"), "Server name missing"),
                 Objects.requireNonNull(document.getString("address"), "Server address missing"),
-                document.getInteger("port", 0), document.getString("status"),
-                document.getInteger("capacity", 0), document.getInteger("online", 0),
+                document.getInteger("port", 0), status,
+                capacity, online,
                 Optional.ofNullable(document.getLong("startTime")).orElse(0L),
-                Optional.ofNullable(document.getLong("heartbeat")).orElse(0L),
+                heartbeat,
                 document.getString("version"), playerIds, tags, integrations);
+    }
+
+    /**
+     * Mirrors Paper's derived server status so both platform adapters expose
+     * the same health and capacity semantics for shared Redis metadata.
+     */
+    private String serverStatus(final String storedStatus, final long heartbeat,
+                                final int capacity, final int online) {
+        if (heartbeat <= 0 || System.currentTimeMillis() - heartbeat > 90_000L) {
+            return "UNRESPONSIVE";
+        }
+        if (capacity > 0 && online >= capacity) {
+            return "FULL";
+        }
+        if (storedStatus == null) {
+            return "ONLINE";
+        }
+        return switch (storedStatus) {
+            case "ONLINE", "FULL", "UNRESPONSIVE", "CLOSED", "MAINTENANCE" -> storedStatus;
+            default -> "ONLINE";
+        };
     }
 
     private final class Players implements PlayerService {
