@@ -45,6 +45,22 @@ class ApiSnapshotTest {
     }
 
     @Test
+    void serverSnapshotNormalizesKnownAndUnknownStatuses() {
+        assertEquals("UNKNOWN", new ServerSnapshot(
+                "server", "localhost", 25565, null, 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()).status());
+        assertEquals("UNKNOWN", new ServerSnapshot(
+                "server", "localhost", 25565, "future-state", 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()).status());
+        assertEquals("ONLINE", new ServerSnapshot(
+                "server", "localhost", 25565, "online", 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()).status());
+        assertEquals("MAINTENANCE", new ServerSnapshot(
+                "server", "localhost", 25565, "MAINTENANCE", 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()).status());
+    }
+
+    @Test
     void serverSnapshotRejectsInvalidPort() {
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
                 "bad", "localhost", 0, "ONLINE", 10, 0,

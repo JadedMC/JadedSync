@@ -5,6 +5,7 @@ package net.jadedmc.jadedsync.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -29,7 +30,11 @@ public record ServerSnapshot(
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("port must be between 1 and 65535");
         }
-        status = Objects.requireNonNullElse(status, "UNKNOWN");
+        final String normalizedStatus = Objects.requireNonNullElse(status, "UNKNOWN").toUpperCase(Locale.ROOT);
+        status = switch (normalizedStatus) {
+            case "ONLINE", "FULL", "UNRESPONSIVE", "CLOSED", "MAINTENANCE" -> normalizedStatus;
+            default -> "UNKNOWN";
+        };
         if (capacity < 0 || onlinePlayers < 0) {
             throw new IllegalArgumentException("capacity and onlinePlayers must not be negative");
         }
