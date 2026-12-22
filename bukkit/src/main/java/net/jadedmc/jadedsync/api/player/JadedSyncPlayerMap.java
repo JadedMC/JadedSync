@@ -47,7 +47,13 @@ public class JadedSyncPlayerMap {
             playersByName.remove(normalize(previous.getName()), previous);
         }
 
-        playersByName.put(name, player);
+        // A normalized username can only identify one cached player. If a stale
+        // record with a different UUID claims the same name, evict it from both
+        // indexes so UUID and name lookups cannot disagree.
+        final JadedSyncPlayer nameCollision = playersByName.put(name, player);
+        if (nameCollision != null && !uuid.equals(nameCollision.getUniqueId())) {
+            playersByUUID.remove(nameCollision.getUniqueId(), nameCollision);
+        }
     }
 
     /**
