@@ -30,9 +30,16 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import redis.clients.jedis.JedisPubSub;
+import redis.clients.jedis.params.ScanParams;
+import redis.clients.jedis.resps.ScanResult;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -51,6 +58,8 @@ public class Redis implements AutoCloseable {
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
     private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
+    // Accessed only from Velocity scheduler tasks.
+    private final Map<String, ServerInfo> registeredServers = new HashMap<>();
     private volatile JedisPubSub subscription;
     private volatile Thread subscriberThread;
     private volatile boolean closed;
@@ -234,6 +243,13 @@ public class Redis implements AutoCloseable {
                 try (Jedis jedis = jedisPool.getResource()) {
                     final JedisPubSub listener = new JedisPubSub() {
                         @Override
+                        public void onSubscribe(String channel, int subscribedChannels) {
+                            // Pub/Sub has no replay. Rebuild proxy registrations from the
+                            // latest backend heartbeats whenever this subscription is restored.
+                            reconcileServers();
+                        }
+
+                        @Override
                         public void onMessage(String channel, String message) {
                             if (closed || message == null || message.isBlank()) return;
                             // Pub/sub callbacks only validate the envelope and enqueue a
@@ -298,10 +314,14 @@ public class Redis implements AutoCloseable {
                     try {
                         if (closed) return;
                         if (envelope.type().equals("server.register")) {
-                            plugin.getProxyServer().registerServer(server);
+                            if (plugin.getProxyServer().getServer(name).isEmpty()) {
+                                plugin.getProxyServer().registerServer(server);
+                                registeredServers.put(name, server);
+                            }
                         }
                         else {
                             plugin.getProxyServer().unregisterServer(server);
+                            registeredServers.remove(name);
                         }
                     }
                     finally {
@@ -319,6 +339,100 @@ public class Redis implements AutoCloseable {
         }
         catch (RuntimeException exception) {
             plugin.getLogger().warn("Unable to process Redis message: {}", exception.getMessage());
+        }
+    }
+
+
+    /**
+     * Reconciles proxy registrations with live Paper backend heartbeat records.
+     * Runs on the subscriber thread for Redis reads, then applies the complete
+     * snapshot in one bounded Velocity scheduler task.
+     */
+    private void reconcileServers() {
+        if (closed) return;
+        final Map<String, ServerInfo> activeServers = new HashMap<>();
+        final long now = System.currentTimeMillis();
+        final ScanParams params = new ScanParams().match("jadedsync:servers:backend:*").count(256);
+        try (Jedis jedis = jedisPool.getResource()) {
+            final List<String> keys = new ArrayList<>();
+            String cursor = ScanParams.SCAN_POINTER_START;
+            do {
+                final ScanResult<String> result = jedis.scan(cursor, params);
+                keys.addAll(result.getResult());
+                cursor = result.getCursor();
+            } while (!ScanParams.SCAN_POINTER_START.equals(cursor) && !closed);
+
+            for (int offset = 0; offset < keys.size(); offset += 256) {
+                final List<String> batch = keys.subList(offset, Math.min(offset + 256, keys.size()));
+                final List<String> values = jedis.mget(batch.toArray(new String[0]));
+                for (int i = 0; i < batch.size(); i++) {
+                    final String json = values.get(i);
+                    if (json == null) continue;
+                    try {
+                        final Document record = Document.parse(json);
+                        final String name = record.getString("serverName");
+                        final String address = record.getString("address");
+                        final Integer port = record.getInteger("port");
+                        final Long heartbeat = record.getLong("heartbeat");
+                        if (name == null || name.isBlank() || address == null || address.isBlank()
+                                || port == null || port < 1 || port > 65535 || heartbeat == null
+                                || heartbeat <= 0 || now - heartbeat > 90_000L || heartbeat > now + 30_000L) {
+                            continue;
+                        }
+                        activeServers.put(name, new ServerInfo(name, new InetSocketAddress(address, port)));
+                    }
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warn("Ignoring invalid backend heartbeat at {}: {}",
+                                batch.get(i), exception.getMessage());
+                    }
+                }
+            }
+        }
+        catch (RuntimeException exception) {
+            if (!closed) {
+                plugin.getLogger().warn("Unable to reconcile backend registrations from Redis: {}",
+                        exception.getMessage());
+            }
+            return;
+        }
+
+        if (!pendingMessageLimiter.tryAcquire()) {
+            if (pendingMessageLimiter.shouldLogOverflow()) {
+                plugin.getLogger().warn("Unable to queue backend registration reconciliation: dispatch queue is full");
+            }
+            return;
+        }
+        try {
+            plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
+                try {
+                    if (closed) return;
+                    for (String name : new HashSet<>(registeredServers.keySet())) {
+                        if (!activeServers.containsKey(name)) {
+                            plugin.getProxyServer().getServer(name).ifPresent(plugin.getProxyServer()::unregisterServer);
+                            registeredServers.remove(name);
+                        }
+                    }
+                    for (Map.Entry<String, ServerInfo> entry : activeServers.entrySet()) {
+                        final String name = entry.getKey();
+                        if (registeredServers.containsKey(name)
+                                || plugin.getProxyServer().getServer(name).isPresent()) {
+                            continue;
+                        }
+                        plugin.getProxyServer().registerServer(entry.getValue());
+                        registeredServers.put(name, entry.getValue());
+                    }
+                }
+                finally {
+                    pendingMessageLimiter.release();
+                }
+            }).schedule();
+        }
+        catch (RuntimeException exception) {
+            pendingMessageLimiter.release();
+            if (!closed) {
+                plugin.getLogger().warn("Unable to schedule backend registration reconciliation: {}",
+                        exception.getMessage());
+            }
         }
     }
 
