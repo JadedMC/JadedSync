@@ -107,6 +107,15 @@ class PaperJadedSyncTest {
     }
 
     @Test
+    void serverFindReturnsEmptyWhenRequiredFieldsAreMissing() {
+        String json = new Document("address", "127.0.0.1").append("port", 25565)
+                .append("heartbeat", System.currentTimeMillis()).toJson();
+        when(redis.get("jadedsync:servers:backend:incomplete")).thenReturn(json);
+
+        assertEquals(Optional.empty(), api.servers().find("incomplete").toCompletableFuture().join());
+    }
+
+    @Test
     void serverFindMarksExpiredHeartbeatsUnresponsive() {
         when(redis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));

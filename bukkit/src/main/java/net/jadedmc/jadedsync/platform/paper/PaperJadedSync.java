@@ -95,6 +95,15 @@ public final class PaperJadedSync implements JadedSync {
                 integrationData);
     }
 
+    private ServerSnapshot serverSnapshot(final String json) {
+        final Document document = Document.parse(json);
+        // ServerInstance supplies legacy defaults for older callers. The shared API
+        // must reject incomplete records just as the Velocity adapter does.
+        Objects.requireNonNull(document.getString("serverName"), "Server name missing");
+        Objects.requireNonNull(document.getString("address"), "Server address missing");
+        return snapshot(new ServerInstance(document));
+    }
+
     private ServerSnapshot snapshot(final ServerInstance instance) {
         return new ServerSnapshot(instance.getName(), instance.getAddress(), instance.getPort(),
                 instance.getStatus().name(), instance.getCapacity(), instance.getOnline(),
@@ -193,7 +202,7 @@ public final class PaperJadedSync implements JadedSync {
                 final String value = redis().get(SERVER_PREFIX + name.trim());
                 if (value == null || value.isBlank()) return Optional.empty();
                 try {
-                    return Optional.of(snapshot(new ServerInstance(value)));
+                    return Optional.of(serverSnapshot(value));
                 }
                 catch (RuntimeException exception) {
                     plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
@@ -210,7 +219,7 @@ public final class PaperJadedSync implements JadedSync {
                 redis().forEachMatchingValue(SERVER_PREFIX + "*", (key, json) -> {
                     // Redis SCAN is allowed to return the same key more than once.
                     if (!visitedKeys.add(key)) return true;
-                    try { result.put(key, snapshot(new ServerInstance(json))); }
+                    try { result.put(key, serverSnapshot(json)); }
                     catch (RuntimeException exception) {
                         plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
                     }
