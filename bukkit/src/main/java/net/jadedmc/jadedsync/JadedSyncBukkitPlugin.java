@@ -26,6 +26,8 @@ package net.jadedmc.jadedsync;
 
 import app.simplecloud.api.CloudApi;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
+import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.platform.paper.PaperJadedSync;
 import net.jadedmc.jadedsync.api.integration.IntegrationManager;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayerManager;
 import net.jadedmc.jadedsync.api.player.PlayerPersistenceCoordinator;
@@ -59,6 +61,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private PlayerJoinListener playerJoinListener;
     private ExecutorService asyncExecutor;
     private PlayerPersistenceCoordinator playerPersistenceCoordinator;
+    private JadedSync api;
 
     @Override
     public void onEnable() {
@@ -71,6 +74,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
                 }, new ThreadPoolExecutor.AbortPolicy());
         playerPersistenceCoordinator = new PlayerPersistenceCoordinator(this, asyncExecutor);
         JadedSyncAPI.initialize(this);
+        api = new PaperJadedSync(this);
 
         this.integrationManager = new IntegrationManager();
         this.jadedSyncPlayerManager = new JadedSyncPlayerManager();
@@ -177,6 +181,11 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private void persistOnlinePlayers() {
         if (jadedSyncPlayerManager == null) return;
         getServer().getOnlinePlayers().forEach(player -> persistPlayerSnapshot(player.getUniqueId()));
+    }
+
+    /** Returns the platform-neutral API for integrations running on Paper. */
+    public JadedSync getAPI() {
+        return api;
     }
 
     public ConfigManager getConfigManager() {
