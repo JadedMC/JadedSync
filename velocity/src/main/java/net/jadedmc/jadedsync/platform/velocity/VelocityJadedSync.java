@@ -35,7 +35,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     private final PlayerService players = new Players();
     private final ServerService servers = new Servers();
     private final MessagingService messaging = new Messaging();
-    private final IntegrationDataService integrationData = new VelocityIntegrationData();
+    private final IntegrationDataService integrationData;
     private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
         final String payload = RedisMessage.encode("integration.message",
                 new Document("integration", message.integrationId()).append("message", message.message()));
@@ -45,6 +45,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
 
     public VelocityJadedSync(final JadedSyncVelocityPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.integrationData = new VelocityIntegrationData();
     }
 
     @Override public PlayerService players() { return players; }
