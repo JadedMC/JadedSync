@@ -126,7 +126,6 @@ public class Redis implements AutoCloseable {
                         .append("token", token).append("backend", backend));
         try {
             messageExecutor.execute(() -> {
-                if (closed) return;
                 try (Jedis jedis = jedisPool.getResource()) {
                     jedis.eval(INSTALL_SESSION_SCRIPT,
                             java.util.List.of(sessionKey, backendKey, "jadedsync"),
@@ -149,7 +148,6 @@ public class Redis implements AutoCloseable {
         if (closed || token == null) return;
         try {
             messageExecutor.execute(() -> {
-                if (closed) return;
                 try (Jedis jedis = jedisPool.getResource()) {
                     jedis.eval(DELETE_SESSION_SCRIPT,
                             java.util.List.of("jadedsync:sessions:" + playerId,
