@@ -40,8 +40,8 @@ public final class PlayerSessionRegistry {
 
     /** Returns the currently registered token, or null when no session is registered. */
     public String token(UUID playerId) {
-        return sessions.get(Objects.requireNonNull(playerId, "Player UUID must not be null")) == null
-                ? null : sessions.get(playerId).token();
+        final Session session = sessions.get(Objects.requireNonNull(playerId, "Player UUID must not be null"));
+        return session == null ? null : session.token();
     }
 
     /** Returns the number of active registry entries. */
