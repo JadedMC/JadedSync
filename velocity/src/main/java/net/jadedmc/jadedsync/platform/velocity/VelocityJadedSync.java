@@ -136,13 +136,15 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         }
 
         @Override public CompletionStage<List<PlayerSnapshot>> findAll(final Collection<UUID> playerIds) {
-            final List<UUID> ids = List.copyOf(Objects.requireNonNull(playerIds, "playerIds"));
+            final List<UUID> ids = List.copyOf(new LinkedHashSet<>(
+                    Objects.requireNonNull(playerIds, "playerIds")));
             return submit(() -> withRedis(jedis -> {
                 final List<PlayerSnapshot> result = new ArrayList<>();
                 for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
-                    List<String> keys = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()))
+                    final List<String> keys = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()))
                             .stream().map(id -> PLAYER_PREFIX + id).toList();
-                    for (String json : jedis.mget(keys.toArray(String[]::new))) if (json != null) {
+                    final List<String> values = jedis.mget(keys.toArray(String[]::new));
+                    for (String json : values) if (json != null && !json.isBlank()) {
                         try { result.add(playerSnapshot(json)); } catch (RuntimeException ignored) { }
                     }
                 }
