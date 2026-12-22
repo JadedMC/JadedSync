@@ -401,7 +401,7 @@ public class Redis implements AutoCloseable {
     /**
      * Reconciles proxy registrations with live Paper backend heartbeat records.
      * Runs on the subscriber thread for Redis reads, then applies the complete
-     * snapshot in one bounded Velocity scheduler task.
+     * snapshot on the single-threaded lifecycle executor.
      */
     private void reconcileServers() {
         if (closed) return;
@@ -491,7 +491,7 @@ public class Redis implements AutoCloseable {
                 finally {
                     pendingMessageLimiter.release();
                 }
-            }).schedule();
+            });
         }
         catch (RuntimeException exception) {
             pendingMessageLimiter.release();
