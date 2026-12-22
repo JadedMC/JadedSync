@@ -50,6 +50,8 @@ public class JadedSyncPlayer {
     private final Map<String, String> integrations = new ConcurrentHashMap<>();
     private final long joinedTime;
     private volatile String server;
+    private final Object persistenceLock = new Object();
+    private long persistenceRevision;
 
     /**
      * Creates a JadedSyncPlayer from a Bukkit Player object.
@@ -155,20 +157,26 @@ public class JadedSyncPlayer {
      * Syncs the player's data to Redis.
      */
     public void syncData() {
-        // Serialize before scheduling I/O so mutable integration data is not read
-        // concurrently while the asynchronous Redis write is in progress.
-        final String json = this.toJson();
-        try {
-            plugin.getAsyncExecutor().execute(() -> {
-                if (plugin.isEnabled() && plugin.getRedis() != null) {
-                    plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
+        // Keep writes for this player ordered. Multiple worker threads may execute
+        // tasks out of order, so only the newest queued snapshot should be persisted.
+        synchronized (persistenceLock) {
+            final long revision = ++persistenceRevision;
+            final String json = this.toJson();
+            try {
+                plugin.getAsyncExecutor().execute(() -> {
+                    synchronized (persistenceLock) {
+                        if (revision != persistenceRevision || !plugin.isEnabled() || plugin.getRedis() == null) {
+                            return;
+                        }
+                        plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
+                    }
+                });
+            }
+            catch (RuntimeException exception) {
+                if (plugin.isEnabled()) {
+                    plugin.getLogger().warning("Unable to queue player data sync for " + this.uuid + ": "
+                            + exception.getMessage());
                 }
-            });
-        }
-        catch (RuntimeException exception) {
-            if (plugin.isEnabled()) {
-                plugin.getLogger().warning("Unable to queue player data sync for " + this.uuid + ": "
-                        + exception.getMessage());
             }
         }
     }
