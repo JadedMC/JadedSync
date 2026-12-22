@@ -194,7 +194,7 @@ public class JadedSyncAPI {
      * @return All current server instances.
      */
     public static CompletableFuture<Collection<ServerInstance>> getInstancesAsync() {
-        return CompletableFuture.supplyAsync(JadedSyncAPI::getInstances);
+        return CompletableFuture.supplyAsync(JadedSyncAPI::getInstances, plugin.getAsyncExecutor());
     }
 
     /**
