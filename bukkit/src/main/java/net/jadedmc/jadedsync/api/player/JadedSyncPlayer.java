@@ -49,10 +49,6 @@ public class JadedSyncPlayer {
     private final Map<String, String> integrations = new ConcurrentHashMap<>();
     private final long joinedTime;
     private volatile String server;
-    private final Object persistenceLock = new Object();
-    private final Object persistenceWriteLock = new Object();
-    private long persistenceRevision;
-
     /**
      * Creates a JadedSyncPlayer from a Bukkit Player object.
      * Used when creating a new player not already saved to Redis.
@@ -153,36 +149,10 @@ public class JadedSyncPlayer {
      * Syncs the player's data to Redis.
      */
     public void syncData() {
-        // Keep writes for this player ordered. Multiple worker threads may execute
-        // tasks out of order, so only the newest queued snapshot should be persisted.
-        synchronized (persistenceLock) {
-            final long revision = persistenceRevision + 1;
-            final String json = this.toJson();
-            try {
-                plugin.getAsyncExecutor().execute(() -> {
-                    // Serialize Redis writes without holding the revision lock during
-                    // network I/O. A newer accepted snapshot either supersedes this
-                    // task before the write, or runs after it and becomes the final value.
-                    synchronized (persistenceWriteLock) {
-                        synchronized (persistenceLock) {
-                            if (revision != persistenceRevision || !plugin.isEnabled() || plugin.getRedis() == null) {
-                                return;
-                            }
-                        }
-                        plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
-                    }
-                });
-                // Publish the revision only after the task was accepted. If the
-                // bounded queue rejects it, the previous pending snapshot remains valid.
-                persistenceRevision = revision;
-            }
-            catch (RuntimeException exception) {
-                if (plugin.isEnabled()) {
-                    plugin.getLogger().warning("Unable to queue player data sync for " + this.uuid + ": "
-                            + exception.getMessage());
-                }
-            }
-        }
+        // Serialize on the calling thread so later mutations cannot change the
+        // snapshot while it waits in the bounded asynchronous persistence queue.
+        final String json = this.toJson();
+        plugin.getPlayerPersistenceCoordinator().persist(this.uuid, json);
     }
 
     /**
