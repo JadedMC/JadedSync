@@ -63,4 +63,23 @@ This document tracks the compatibility and reliability work planned for JadedSyn
 
 ## Current status
 
-This is an initial source audit, not a complete review of every command, GUI, hook, or integration. The first pass has not yet run a Maven build or Redis-backed integration tests. Findings above are limited to the files and POMs inspected so far; each implementation phase must be validated against the complete source tree before broad refactoring.
+The first implementation slice is committed on the `modernization` branch:
+
+- Both Jedis pools are bounded and now have a finite connection-borrow wait.
+- Both subscriber implementations retain their subscription/thread handles, retry after disconnects, and expose explicit close methods.
+- Bukkit message handling is dispatched to the Bukkit scheduler; malformed command shapes and UUIDs are rejected without terminating the subscriber.
+- Velocity metadata reads use a separate pooled connection, and server registration changes run through the Velocity scheduler.
+- Bukkit instance-monitor tasks and its dedicated executor are stopped on close. Server discovery uses cursor-based `SCAN`, and the cached player count is atomic.
+- Plugin shutdown closes owned resources, and the Velocity disconnect listener queues Redis deletion away from the event thread.
+- Server metadata parsing now has defaults for missing legacy fields, and player join completion checks that the player and plugin are still active.
+- Player UUID/name index mutations are synchronized to keep the two indexes consistent.
+
+Still outstanding:
+
+- The wire protocol is still the legacy space-delimited format; a versioned structured envelope and migration plan are not implemented.
+- Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
+- Maven Java/dependency versions remain inconsistent and have not been normalized.
+- The shared platform-neutral module/API, broader command/integration audit, and automated tests are not yet implemented.
+- No Maven build or Redis-backed integration test has run. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
+
+This remains a partial modernization, not a release-ready build. Revalidate every change against the full source tree and both platform APIs before merging.
