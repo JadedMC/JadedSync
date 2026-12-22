@@ -27,6 +27,9 @@ public record ServerSnapshot(
     public ServerSnapshot {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(address, "address");
+        if (name.isBlank() || address.isBlank()) {
+            throw new IllegalArgumentException("name and address must not be blank");
+        }
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("port must be between 1 and 65535");
         }

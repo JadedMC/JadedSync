@@ -61,6 +61,16 @@ class ApiSnapshotTest {
     }
 
     @Test
+    void serverSnapshotRejectsBlankIdentityAndAddress() {
+        assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
+                "", "localhost", 25565, "ONLINE", 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
+                "server", "   ", 25565, "ONLINE", 10, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()));
+    }
+
+    @Test
     void serverSnapshotRejectsInvalidPort() {
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
                 "bad", "localhost", 0, "ONLINE", 10, 0,
