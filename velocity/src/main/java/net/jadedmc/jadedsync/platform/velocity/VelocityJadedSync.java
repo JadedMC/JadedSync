@@ -40,29 +40,54 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public ServerService servers() { return servers; }
     @Override public MessagingService messaging() { return messaging; }
 
+    private static final class ApiTask<T> implements Runnable {
+        private final java.util.function.Supplier<T> operation;
+        private final CompletableFuture<T> result;
+
+        private ApiTask(final java.util.function.Supplier<T> operation, final CompletableFuture<T> result) {
+            this.operation = operation;
+            this.result = result;
+        }
+
+        @Override
+        public void run() {
+            try {
+                result.complete(operation.get());
+            }
+            catch (Throwable failure) {
+                // Never leave a caller's CompletionStage unresolved if an unexpected
+                // task failure terminates this worker. Preserve fatal JVM errors.
+                result.completeExceptionally(failure);
+                if (failure instanceof Error error) throw error;
+            }
+        }
+
+        private void rejectBeforeStart(final String reason) {
+            result.completeExceptionally(new RejectedExecutionException(reason));
+        }
+    }
+
     private <T> CompletionStage<T> submit(final java.util.function.Supplier<T> operation) {
         if (closed.get()) return CompletableFuture.failedFuture(new IllegalStateException("JadedSync API is closed"));
         final CompletableFuture<T> result = new CompletableFuture<>();
+        // Accepted tasks retain their result handle so shutdownNow() can fail any
+        // queued work it removes instead of leaving callers waiting forever.
+        final ApiTask<T> task = new ApiTask<>(operation, result);
         try {
-            executor.execute(() -> {
-                // Work accepted before close() shuts down the executor is allowed to drain.
-                // shutdown() rejects later submissions; cancelling queued tasks here would
-                // contradict the graceful-shutdown contract and lose already accepted calls.
-                try {
-                    result.complete(operation.get());
-                }
-                catch (Throwable failure) {
-                    // Never leave a caller's CompletionStage unresolved if an unexpected
-                    // task failure terminates this worker. Preserve fatal JVM errors.
-                    result.completeExceptionally(failure);
-                    if (failure instanceof Error error) throw error;
-                }
-            });
+            executor.execute(task);
         }
         catch (RejectedExecutionException exception) {
             result.completeExceptionally(exception);
         }
         return result;
+    }
+
+    private void rejectAbandonedTasks(final List<Runnable> abandonedTasks, final String reason) {
+        for (Runnable task : abandonedTasks) {
+            if (task instanceof ApiTask<?> apiTask) {
+                apiTask.rejectBeforeStart(reason);
+            }
+        }
     }
 
     private <T> T withRedis(final java.util.function.Function<Jedis, T> action) {
@@ -303,6 +328,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
             terminated = executor.awaitTermination(5, TimeUnit.SECONDS);
             if (!terminated) {
                 final List<Runnable> abandonedTasks = executor.shutdownNow();
+                rejectAbandonedTasks(abandonedTasks, "JadedSync API shutdown timed out before this operation started");
                 plugin.getLogger().warn("Velocity API did not drain within the shutdown timeout; "
                         + abandonedTasks.size() + " queued task(s) were not started.");
                 terminated = executor.awaitTermination(2, TimeUnit.SECONDS);
@@ -311,6 +337,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         catch (InterruptedException exception) {
             interrupted = true;
             final List<Runnable> abandonedTasks = executor.shutdownNow();
+            rejectAbandonedTasks(abandonedTasks, "JadedSync API shutdown was interrupted before this operation started");
             plugin.getLogger().warn("Velocity API shutdown was interrupted; "
                     + abandonedTasks.size() + " queued task(s) were not started.");
             try {
