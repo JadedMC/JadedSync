@@ -57,8 +57,10 @@ public class ServerInstance {
         this.version = Objects.requireNonNullElse(document.getString("version"), "unknown");
         this.address = Objects.requireNonNullElse(document.getString("address"), "0.0.0.0");
         this.port = document.getInteger("port", 0);
-        this.lastHeartbeat = document.getLong("heartbeat", 0L);
-        this.startTime = document.getLong("startTime", 0L);
+        final Long heartbeat = document.getLong("heartbeat");
+        final Long start = document.getLong("startTime");
+        this.lastHeartbeat = heartbeat == null ? 0L : heartbeat;
+        this.startTime = start == null ? 0L : start;
 
         final List<String> documentTags = document.getList("tags", String.class);
         this.tags = documentTags == null ? Set.of() : Set.copyOf(documentTags);
