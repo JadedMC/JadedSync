@@ -114,21 +114,18 @@ public final class PaperJadedSync implements JadedSync {
             if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("name must not be blank"));
             return submit(() -> {
-                final Redis redis = redis();
-                final List<String> keys = new ArrayList<>(redis.keys(PLAYER_PREFIX + "*"));
-                for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
-                    final List<String> batch = keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()));
-                    for (String json : redis.getMany(batch).values()) {
-                        try {
-                            final PlayerSnapshot player = snapshot(json);
-                            if (player.name().equalsIgnoreCase(name.trim())) return Optional.of(player);
-                        }
-                        catch (RuntimeException exception) {
-                            plugin.getLogger().warning("Ignoring invalid player snapshot: " + exception.getMessage());
-                        }
+                final PlayerSnapshot[] match = new PlayerSnapshot[1];
+                redis().forEachMatchingValue(PLAYER_PREFIX + "*", (key, json) -> {
+                    if (match[0] != null) return;
+                    try {
+                        final PlayerSnapshot player = snapshot(json);
+                        if (player.name().equalsIgnoreCase(name.trim())) match[0] = player;
                     }
-                }
-                return Optional.empty();
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warning("Ignoring invalid player snapshot: " + exception.getMessage());
+                    }
+                });
+                return Optional.ofNullable(match[0]);
             });
         }
 
@@ -196,17 +193,13 @@ public final class PaperJadedSync implements JadedSync {
         @Override
         public CompletionStage<List<ServerSnapshot>> findAll() {
             return submit(() -> {
-                final Redis redis = redis();
-                final List<String> keys = new ArrayList<>(redis.keys(SERVER_PREFIX + "*"));
                 final List<ServerSnapshot> result = new ArrayList<>();
-                for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
-                    for (String json : redis.getMany(keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()))).values()) {
-                        try { result.add(snapshot(new ServerInstance(json))); }
-                        catch (RuntimeException exception) {
-                            plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
-                        }
+                redis().forEachMatchingValue(SERVER_PREFIX + "*", (key, json) -> {
+                    try { result.add(snapshot(new ServerInstance(json))); }
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
                     }
-                }
+                });
                 return List.copyOf(result);
             });
         }

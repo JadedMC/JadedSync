@@ -42,6 +42,7 @@ import redis.clients.jedis.resps.ScanResult;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 
 /**
  * Manages the connection process to Redis.
@@ -215,6 +216,45 @@ public class Redis implements AutoCloseable {
                 }
             }
             return Collections.unmodifiableMap(result);
+        }
+    }
+
+    /**
+     * Scans matching keys and reads their values in bounded MGET batches.
+     *
+     * <p>Unlike {@link #keys(String)}, this method does not retain every matching key
+     * in memory. Redis SCAN's COUNT is a hint, so each returned page is also split
+     * into batches no larger than 256 before values are fetched.</p>
+     *
+     * @param pattern Redis glob pattern.
+     * @param consumer Receives each key and its current non-null value.
+     */
+    public void forEachMatchingValue(@NotNull final String pattern,
+                                     @NotNull final BiConsumer<String, String> consumer) {
+        Objects.requireNonNull(pattern, "pattern");
+        Objects.requireNonNull(consumer, "consumer");
+        if (jedisPool == null || closed) {
+            throw new IllegalStateException("Redis is not available");
+        }
+
+        final ScanParams params = new ScanParams().match(pattern).count(256);
+        try (Jedis jedis = jedisPool.getResource()) {
+            String cursor = ScanParams.SCAN_POINTER_START;
+            do {
+                if (closed) throw new IllegalStateException("Redis is not available");
+                final ScanResult<String> result = jedis.scan(cursor, params);
+                final List<String> page = result.getResult();
+                for (int offset = 0; offset < page.size(); offset += 256) {
+                    if (closed) throw new IllegalStateException("Redis is not available");
+                    final List<String> batch = page.subList(offset, Math.min(offset + 256, page.size()));
+                    final List<String> values = jedis.mget(batch.toArray(String[]::new));
+                    for (int i = 0; i < batch.size(); i++) {
+                        final String value = values.get(i);
+                        if (value != null) consumer.accept(batch.get(i), value);
+                    }
+                }
+                cursor = result.getCursor();
+            } while (!ScanParams.SCAN_POINTER_START.equals(cursor));
         }
     }
 
