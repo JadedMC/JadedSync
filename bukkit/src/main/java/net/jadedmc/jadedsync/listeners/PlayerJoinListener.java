@@ -89,6 +89,7 @@ public class PlayerJoinListener implements Listener {
             });
         }
         catch (java.util.concurrent.RejectedExecutionException rejected) {
+            pendingJoins.remove(playerId, joinToken);
             plugin.getLogger().warning("Unable to queue player data lookup for " + playerId + ": "
                     + rejected.getMessage());
         }
@@ -102,13 +103,13 @@ public class PlayerJoinListener implements Listener {
             pendingJoins.remove(playerId, joinToken);
             return;
         }
-        // A missing session means Velocity's ServerConnectedEvent has not completed
-        // its Redis install yet. Keep the join pending; the player.session event retries it.
-        if (loadedPlayer == null) return;
         if (exception != null) {
             plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
             return;
         }
+        // A missing session means Velocity's ServerConnectedEvent has not completed
+        // its Redis install yet. Keep the join pending; the player.session event retries it.
+        if (loadedPlayer == null) return;
         if (!pendingJoins.remove(playerId, joinToken)) return;
 
         final JadedSyncPlayer jadedSyncPlayer = loadedPlayer.player();
