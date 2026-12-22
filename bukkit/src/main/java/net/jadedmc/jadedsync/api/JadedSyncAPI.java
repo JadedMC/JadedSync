@@ -65,8 +65,7 @@ public class JadedSyncAPI {
      * @return Current instance.
      */
     @Deprecated(forRemoval = true)
-
-    public static CurrentInstance getCurrentInstance(() {
+    public static CurrentInstance getCurrentInstance() {
         return plugin.getInstanceMonitor().getCurrentInstance();
     }
 
@@ -83,8 +82,7 @@ public class JadedSyncAPI {
      * @return
      */
     @Deprecated(forRemoval = true)
-
-    public static Redis getRedis(() {
+    public static Redis getRedis() {
         return plugin.getRedis();
     }
 
@@ -99,8 +97,7 @@ public class JadedSyncAPI {
      * @return JadedSyncPlayer object. Null if does not exist.
      */
     @Deprecated(forRemoval = true)
-
-    public static JadedSyncPlayer getPlayer((@NotNull final UUID uuid) {
+    public static JadedSyncPlayer getPlayer(@NotNull final UUID uuid) {
         // Check if a local copy of the player exists first.
         final JadedSyncPlayer localPlayer = plugin.getJadedSyncPlayerManager().getPlayer(uuid);
         if(localPlayer != null) {
@@ -128,27 +125,23 @@ public class JadedSyncAPI {
     }
 
     @Deprecated(forRemoval = true)
-
-    public static JadedSyncPlayer getPlayer((@NotNull final String username) {
+    public static JadedSyncPlayer getPlayer(@NotNull final String username) {
         final JadedSyncPlayerMap players = getPlayers();
         return players.get(username);
     }
 
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<JadedSyncPlayer> getPlayerAsync((@NotNull final UUID uuid) {
+    public static CompletableFuture<JadedSyncPlayer> getPlayerAsync(@NotNull final UUID uuid) {
         return CompletableFuture.supplyAsync(() -> getPlayer(uuid), plugin.getAsyncExecutor());
     }
 
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<JadedSyncPlayer> getPlayerAsync((@NotNull final String username) {
+    public static CompletableFuture<JadedSyncPlayer> getPlayerAsync(@NotNull final String username) {
         return CompletableFuture.supplyAsync(() -> getPlayer(username), plugin.getAsyncExecutor());
     }
 
     @Deprecated(forRemoval = true)
-
-    public static List<JadedSyncPlayer> getPlayers((@NotNull final Collection<UUID> uuids) {
+    public static List<JadedSyncPlayer> getPlayers(@NotNull final Collection<UUID> uuids) {
         final List<JadedSyncPlayer> players = new ArrayList<>();
 
         for(final UUID uuid : uuids) {
@@ -166,8 +159,7 @@ public class JadedSyncAPI {
     }
 
     @Deprecated(forRemoval = true)
-
-    public static JadedSyncPlayerMap getPlayers(() {
+    public static JadedSyncPlayerMap getPlayers() {
         final JadedSyncPlayerMap players = new JadedSyncPlayerMap();
         final Redis redis = plugin.getRedis();
         if (redis == null || !redis.isSet()) {
@@ -198,14 +190,12 @@ public class JadedSyncAPI {
     }
 
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<List<JadedSyncPlayer>> getPlayersAsync((@NotNull final Collection<UUID> uuids) {
+    public static CompletableFuture<List<JadedSyncPlayer>> getPlayersAsync(@NotNull final Collection<UUID> uuids) {
         return CompletableFuture.supplyAsync(() -> getPlayers(uuids), plugin.getAsyncExecutor());
     }
 
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<JadedSyncPlayerMap> getPlayersAsync(() {
+    public static CompletableFuture<JadedSyncPlayerMap> getPlayersAsync() {
         return CompletableFuture.supplyAsync(JadedSyncAPI::getPlayers, plugin.getAsyncExecutor());
     }
 
@@ -216,15 +206,13 @@ public class JadedSyncAPI {
      * @return true if they are in Redis, false if they are not.
      */
     @Deprecated(forRemoval = true)
-
-    public static boolean hasPlayer((@NotNull final UUID uuid) {
+    public static boolean hasPlayer(@NotNull final UUID uuid) {
         final Redis redis = plugin.getRedis();
         return redis != null && redis.isSet() && redis.exists("jadedsync:players:" + uuid);
     }
 
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<Boolean> hasPlayerAsync((@NotNull final UUID uuid) {
+    public static CompletableFuture<Boolean> hasPlayerAsync(@NotNull final UUID uuid) {
         return CompletableFuture.supplyAsync(() -> hasPlayer(uuid), plugin.getAsyncExecutor());
     }
 
@@ -238,8 +226,7 @@ public class JadedSyncAPI {
      * @return All current server instances.
      */
     @Deprecated(forRemoval = true)
-
-    public static Collection<ServerInstance> getInstances(() {
+    public static Collection<ServerInstance> getInstances() {
         return plugin.getInstanceMonitor().getInstances();
     }
 
@@ -248,8 +235,7 @@ public class JadedSyncAPI {
      * @return All current server instances.
      */
     @Deprecated(forRemoval = true)
-
-    public static CompletableFuture<Collection<ServerInstance>> getInstancesAsync(() {
+    public static CompletableFuture<Collection<ServerInstance>> getInstancesAsync() {
         return CompletableFuture.supplyAsync(JadedSyncAPI::getInstances, plugin.getAsyncExecutor());
     }
 
@@ -259,8 +245,7 @@ public class JadedSyncAPI {
      * @return Current cached player count.
      */
     @Deprecated(forRemoval = true)
-
-    public static int getPlayerCount(() {
+    public static int getPlayerCount() {
         return plugin.getInstanceMonitor().getPlayerCount();
     }
 
@@ -271,8 +256,7 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendMessage((@NotNull final String uuid, @NotNull final String message) {
+    public static void sendMessage(@NotNull final String uuid, @NotNull final String message) {
         final List<String> uuids = Arrays.stream(uuid.split(","))
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
@@ -291,8 +275,7 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendMessage((@NotNull final UUID uuid, @NotNull final String message) {
+    public static void sendMessage(@NotNull final UUID uuid, @NotNull final String message) {
         sendMessage(uuid.toString(), message);
     }
 
@@ -302,8 +285,7 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendMessage((@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final String message) {
+    public static void sendMessage(@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final String message) {
         sendMessage(jadedSyncPlayer.getUniqueId(), message);
     }
 
@@ -313,8 +295,7 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendMessage((@NotNull final OfflinePlayer offlinePlayer, @NotNull final String message) {
+    public static void sendMessage(@NotNull final OfflinePlayer offlinePlayer, @NotNull final String message) {
         sendMessage(offlinePlayer.getUniqueId(), message);
     }
 
@@ -324,8 +305,7 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendMessage((@NotNull final Collection<UUID> uuids, @NotNull final String message) {
+    public static void sendMessage(@NotNull final Collection<UUID> uuids, @NotNull final String message) {
         if (uuids.isEmpty()) {
             return;
         }
@@ -338,8 +318,7 @@ public class JadedSyncAPI {
      * @param serverName Name of the server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final String uuid, @NotNull final String serverName) {
+    public static void sendToServer(@NotNull final String uuid, @NotNull final String serverName) {
         final List<String> uuids = Arrays.stream(uuid.split(","))
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
@@ -358,8 +337,7 @@ public class JadedSyncAPI {
      * @param serverInstance Server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final String uuid, @NotNull final ServerInstance serverInstance) {
+    public static void sendToServer(@NotNull final String uuid, @NotNull final ServerInstance serverInstance) {
         sendToServer(uuid, serverInstance.getName());
     }
 
@@ -369,8 +347,7 @@ public class JadedSyncAPI {
      * @param serverName Name of the server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final UUID uuid, @NotNull final String serverName) {
+    public static void sendToServer(@NotNull final UUID uuid, @NotNull final String serverName) {
         sendToServer(uuid.toString(), serverName);
     }
 
@@ -380,8 +357,7 @@ public class JadedSyncAPI {
      * @param serverInstance Server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final UUID uuid, @NotNull final ServerInstance serverInstance) {
+    public static void sendToServer(@NotNull final UUID uuid, @NotNull final ServerInstance serverInstance) {
         sendToServer(uuid.toString(), serverInstance);
     }
 
@@ -391,8 +367,7 @@ public class JadedSyncAPI {
      * @param serverName Name of the server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final String serverName) {
+    public static void sendToServer(@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final String serverName) {
         sendToServer(jadedSyncPlayer.getUniqueId(), serverName);
     }
 
@@ -402,8 +377,7 @@ public class JadedSyncAPI {
      * @param serverInstance Server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final ServerInstance serverInstance) {
+    public static void sendToServer(@NotNull final JadedSyncPlayer jadedSyncPlayer, @NotNull final ServerInstance serverInstance) {
         sendToServer(jadedSyncPlayer.getUniqueId(), serverInstance);
     }
 
@@ -413,8 +387,7 @@ public class JadedSyncAPI {
      * @param serverName Name of the server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final OfflinePlayer offlinePlayer, @NotNull final String serverName) {
+    public static void sendToServer(@NotNull final OfflinePlayer offlinePlayer, @NotNull final String serverName) {
         sendToServer(offlinePlayer.getUniqueId(), serverName);
     }
 
@@ -424,8 +397,7 @@ public class JadedSyncAPI {
      * @param serverInstance Server to change to.
      */
     @Deprecated(forRemoval = true)
-
-    public static void sendToServer((@NotNull final OfflinePlayer offlinePlayer, @NotNull final ServerInstance serverInstance) {
+    public static void sendToServer(@NotNull final OfflinePlayer offlinePlayer, @NotNull final ServerInstance serverInstance) {
         sendToServer(offlinePlayer.getUniqueId(), serverInstance);
     }
 
@@ -434,8 +406,7 @@ public class JadedSyncAPI {
      * @param uuid UUID of the player to summon.
      */
     @Deprecated(forRemoval = true)
-
-    public static void summonPlayer((@NotNull final String uuid) {
+    public static void summonPlayer(@NotNull final String uuid) {
         sendToServer(uuid, plugin.getInstanceMonitor().getCurrentInstance().getName());
     }
 
@@ -444,8 +415,7 @@ public class JadedSyncAPI {
      * @param uuid UUID of the player to summon.
      */
     @Deprecated(forRemoval = true)
-
-    public static void summonPlayer((@NotNull final UUID uuid) {
+    public static void summonPlayer(@NotNull final UUID uuid) {
         summonPlayer(uuid.toString());
     }
 
@@ -454,8 +424,7 @@ public class JadedSyncAPI {
      * @param offlinePlayer Player to summon.
      */
     @Deprecated(forRemoval = true)
-
-    public static void summonPlayer((@NotNull final OfflinePlayer offlinePlayer) {
+    public static void summonPlayer(@NotNull final OfflinePlayer offlinePlayer) {
         summonPlayer(offlinePlayer.getUniqueId());
     }
 
@@ -464,8 +433,7 @@ public class JadedSyncAPI {
      * @param uuids UUIDs of the players to summon.
      */
     @Deprecated(forRemoval = true)
-
-    public static void summonPlayers((@NotNull final Collection<UUID> uuids) {
+    public static void summonPlayers(@NotNull final Collection<UUID> uuids) {
         uuids.forEach(JadedSyncAPI::summonPlayer);
     }
 
@@ -474,8 +442,7 @@ public class JadedSyncAPI {
      * @param player Player to update integrations of.
      */
     @Deprecated(forRemoval = true)
-
-    public static void updatePlayerIntegrations((@NotNull final Player player) {
+    public static void updatePlayerIntegrations(@NotNull final Player player) {
         final JadedSyncPlayer jadedSyncPlayer = getPlayer(player.getUniqueId());
 
         if(jadedSyncPlayer == null) {
