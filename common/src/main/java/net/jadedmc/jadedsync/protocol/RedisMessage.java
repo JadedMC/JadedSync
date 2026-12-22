@@ -94,6 +94,47 @@ public final class RedisMessage {
         return List.copyOf(uuids);
     }
 
+    /**
+     * Reads and validates a proxy-issued backend session notification.
+     *
+     * The token is opaque: platform adapters must preserve it exactly and must
+     * never replace a captured token with a later value during persistence.
+     */
+    public static PlayerSession readPlayerSession(final Document payload) {
+        Objects.requireNonNull(payload, "payload");
+        final String rawUuid = payload.getString("uuid");
+        final String token = payload.getString("token");
+        final String backend = payload.getString("backend");
+        final UUID playerId;
+        try {
+            playerId = UUID.fromString(Objects.requireNonNull(rawUuid, "Session UUID is missing"));
+        }
+        catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Session requires a valid player UUID", exception);
+        }
+        if (token == null || token.isBlank() || token.length() > 128
+                || token.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException("Session token must be non-blank, whitespace-free, and at most 128 characters");
+        }
+        if (backend == null || backend.isBlank() || backend.length() > 128) {
+            throw new IllegalArgumentException("Session backend must be non-blank and at most 128 characters");
+        }
+        return new PlayerSession(playerId, token, backend);
+    }
+
+    public record PlayerSession(UUID playerId, String token, String backend) {
+        public PlayerSession {
+            Objects.requireNonNull(playerId, "Player UUID must not be null");
+            if (token == null || token.isBlank() || token.length() > 128
+                    || token.chars().anyMatch(Character::isWhitespace)) {
+                throw new IllegalArgumentException("Invalid session token");
+            }
+            if (backend == null || backend.isBlank() || backend.length() > 128) {
+                throw new IllegalArgumentException("Invalid session backend");
+            }
+        }
+    }
+
     private static void ensureWithinSizeLimit(final String message) {
         if (message.getBytes(StandardCharsets.UTF_8).length > MAX_MESSAGE_BYTES) {
             throw new IllegalArgumentException("Message exceeds the 1 MiB size limit");
