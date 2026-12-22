@@ -182,10 +182,38 @@ class PaperJadedSyncTest {
     }
 
     @Test
+    void connectDeduplicatesRecipientsAndTrimsDestination() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+
+        api.messaging().connect(List.of(first, second, first), "  survival  ")
+                .toCompletableFuture().join();
+
+        verify(redis).publishRequired(eq("jadedsync"), argThat(payload -> {
+            RedisMessage.Envelope envelope = RedisMessage.decode(payload);
+            return envelope.type().equals("player.connect")
+                    && RedisMessage.readTargetUuids(envelope.payload()).equals(List.of(first, second))
+                    && envelope.payload().getString("server").equals("survival");
+        }));
+    }
+
+    @Test
+    void invalidMessagingArgumentsAreRejectedConsistently() {
+        assertThrows(NullPointerException.class,
+                () -> api.messaging().sendMessage(List.of(UUID.randomUUID()), null));
+        assertThrows(CompletionException.class,
+                () -> api.messaging().connect(List.of(UUID.randomUUID()), "  ").toCompletableFuture().join());
+        assertThrows(CompletionException.class,
+                () -> api.messaging().connect(List.of(UUID.randomUUID()), null).toCompletableFuture().join());
+        verify(redis, never()).publishRequired(anyString(), anyString());
+    }
+
+    @Test
     void emptyMessagingDoesNotRequireRedisOrPublish() {
         when(redis.isSet()).thenReturn(false);
 
         assertDoesNotThrow(() -> api.messaging().sendMessage(List.of(), "hello").toCompletableFuture().join());
+        assertDoesNotThrow(() -> api.messaging().connect(List.of(), "survival").toCompletableFuture().join());
         verify(redis, never()).publishRequired(anyString(), anyString());
     }
 
