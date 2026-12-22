@@ -28,6 +28,7 @@ import app.simplecloud.api.CloudApi;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.integration.IntegrationManager;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayerManager;
+import net.jadedmc.jadedsync.api.player.PlayerPersistenceCoordinator;
 import net.jadedmc.jadedsync.api.server.InstanceMonitor;
 import net.jadedmc.jadedsync.commands.AbstractCommand;
 import net.jadedmc.jadedsync.config.ConfigManager;
@@ -55,6 +56,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private Redis redis;
     private PlayerJoinListener playerJoinListener;
     private ExecutorService asyncExecutor;
+    private PlayerPersistenceCoordinator playerPersistenceCoordinator;
 
     @Override
     public void onEnable() {
@@ -65,6 +67,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
+        playerPersistenceCoordinator = new PlayerPersistenceCoordinator(this, asyncExecutor);
         JadedSyncAPI.initialize(this);
 
         this.integrationManager = new IntegrationManager();
@@ -162,6 +165,10 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     public Redis getRedis() {
         return this.redis;
+    }
+
+    public PlayerPersistenceCoordinator getPlayerPersistenceCoordinator() {
+        return this.playerPersistenceCoordinator;
     }
 
     /**
