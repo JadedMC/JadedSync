@@ -165,7 +165,18 @@ public class Redis implements AutoCloseable {
     public void delAsync(String key) {
         if (closed) return;
         try {
-            messageExecutor.execute(() -> del(key));
+            messageExecutor.execute(() -> {
+                // Do not call del(key) here: close() marks the service closed before
+                // draining accepted tasks, and the synchronous method would then skip
+                // this already-accepted deletion.
+                try (Jedis jedis = jedisPool.getResource()) {
+                    jedis.del(key);
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Unable to delete Redis key {}: {}",
+                            key, exception.getMessage());
+                }
+            });
         }
         catch (RuntimeException exception) {
             if (!closed) {
