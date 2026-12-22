@@ -51,6 +51,7 @@ public class JadedSyncPlayer {
     private final long joinedTime;
     private volatile String server;
     private final Object persistenceLock = new Object();
+    private final Object persistenceWriteLock = new Object();
     private long persistenceRevision;
 
     /**
@@ -164,9 +165,14 @@ public class JadedSyncPlayer {
             final String json = this.toJson();
             try {
                 plugin.getAsyncExecutor().execute(() -> {
-                    synchronized (persistenceLock) {
-                        if (revision != persistenceRevision || !plugin.isEnabled() || plugin.getRedis() == null) {
-                            return;
+                    // Serialize Redis writes without holding the revision lock during
+                    // network I/O. A newer accepted snapshot either supersedes this
+                    // task before the write, or runs after it and becomes the final value.
+                    synchronized (persistenceWriteLock) {
+                        synchronized (persistenceLock) {
+                            if (revision != persistenceRevision || !plugin.isEnabled() || plugin.getRedis() == null) {
+                                return;
+                            }
                         }
                         plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
                     }
