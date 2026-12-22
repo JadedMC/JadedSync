@@ -59,17 +59,15 @@ public class PlayerJoinListener implements Listener {
         final Player player = event.getPlayer();
 
         // Exit if Redis is not set up.
-        if(!plugin.getRedis().isSet()) {
-
-            if(player.hasPermission("jadedsync.admin")) {
+        if (!plugin.getRedis().isSet()) {
+            if (player.hasPermission("jadedsync.admin")) {
                 ChatUtils.chat(player, "<secondary>JadedSync has not been properly configured! Make sure Redis is enabled in the config.yml.");
             }
-
             return;
         }
 
         // Mark the server as full if it reaches capacity.
-        if(plugin.getServer().getOnlinePlayers().size() == plugin.getServer().getMaxPlayers()) {
+        if (plugin.getServer().getOnlinePlayers().size() == plugin.getServer().getMaxPlayers()) {
             plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.FULL);
         }
 
@@ -84,7 +82,7 @@ public class PlayerJoinListener implements Listener {
                     pendingJoins.remove(playerId, joinToken);
                     return;
                 }
-    
+
                 try {
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         // Only the newest connection session may install cached player state.
@@ -92,16 +90,16 @@ public class PlayerJoinListener implements Listener {
                             return;
                         }
                         pendingJoins.remove(playerId, joinToken);
-    
+
                         if (!plugin.isEnabled() || !player.isOnline()) {
                             return;
                         }
-    
+
                         if (exception != null) {
                             plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
                             return;
                         }
-    
+
                         if (jadedSyncPlayer == null) {
                             final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
                             plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
@@ -118,17 +116,17 @@ public class PlayerJoinListener implements Listener {
                             jadedSyncPlayer.syncData();
                         }
                     });
+                }
+                catch (RuntimeException exceptionDuringShutdown) {
+                    pendingJoins.remove(playerId, joinToken);
+                    plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
+                }
+            });
         }
         catch (java.util.concurrent.RejectedExecutionException rejected) {
             pendingJoins.remove(playerId, joinToken);
             plugin.getLogger().warning("Unable to queue player data lookup for " + playerId + ": "
                     + rejected.getMessage());
         }
-            }
-            catch (RuntimeException exceptionDuringShutdown) {
-                pendingJoins.remove(playerId, joinToken);
-                plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
-            }
-        });
     }
 }
