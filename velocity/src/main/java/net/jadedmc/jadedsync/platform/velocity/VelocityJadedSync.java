@@ -48,8 +48,15 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                     result.completeExceptionally(new IllegalStateException("JadedSync API is closed"));
                     return;
                 }
-                try { result.complete(operation.get()); }
-                catch (RuntimeException exception) { result.completeExceptionally(exception); }
+                try {
+                    result.complete(operation.get());
+                }
+                catch (Throwable failure) {
+                    // Never leave a caller's CompletionStage unresolved if an unexpected
+                    // task failure terminates this worker. Preserve fatal JVM errors.
+                    result.completeExceptionally(failure);
+                    if (failure instanceof Error error) throw error;
+                }
             });
         }
         catch (RejectedExecutionException exception) {
@@ -215,11 +222,35 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         executor.shutdown();
+
+        boolean interrupted = false;
+        boolean terminated = false;
         try {
-            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow();
-        } catch (InterruptedException exception) {
-            executor.shutdownNow();
-            Thread.currentThread().interrupt();
+            terminated = executor.awaitTermination(5, TimeUnit.SECONDS);
+            if (!terminated) {
+                final List<Runnable> abandonedTasks = executor.shutdownNow();
+                plugin.getLogger().warn("Velocity API did not drain within the shutdown timeout; "
+                        + abandonedTasks.size() + " queued task(s) were not started.");
+                terminated = executor.awaitTermination(2, TimeUnit.SECONDS);
+            }
+        }
+        catch (InterruptedException exception) {
+            interrupted = true;
+            final List<Runnable> abandonedTasks = executor.shutdownNow();
+            plugin.getLogger().warn("Velocity API shutdown was interrupted; "
+                    + abandonedTasks.size() + " queued task(s) were not started.");
+            try {
+                terminated = executor.awaitTermination(2, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        finally {
+            if (!terminated) {
+                plugin.getLogger().warn("Velocity API workers are still running; Redis shutdown may interrupt in-flight operations.");
+            }
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 }
