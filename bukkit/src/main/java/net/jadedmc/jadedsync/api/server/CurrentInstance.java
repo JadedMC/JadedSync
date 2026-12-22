@@ -163,7 +163,7 @@ public class CurrentInstance {
      * @return Number of open spots.
      */
     public int getOpenSlots() {
-        return this.getCapacity() - this.getOnline();
+        return Math.max(0, this.getCapacity() - this.getOnline());
     }
 
     /**
@@ -195,7 +195,7 @@ public class CurrentInstance {
      * @return Instance tags.
      */
     public Collection<String> getTags() {
-        return this.tags;
+        return List.copyOf(this.tags);
     }
 
     /**
