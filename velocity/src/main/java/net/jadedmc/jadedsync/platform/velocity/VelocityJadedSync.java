@@ -86,7 +86,12 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     }
 
     private static int integerValue(final Object value, final int fallback) {
-        return value instanceof Number number ? number.intValue() : fallback;
+        if (!(value instanceof Number number)) return fallback;
+        final double numeric = number.doubleValue();
+        if (!Double.isFinite(numeric) || numeric < Integer.MIN_VALUE || numeric > Integer.MAX_VALUE) {
+            return fallback;
+        }
+        return number.intValue();
     }
 
     private static long longValue(final Object value, final long fallback) {
