@@ -23,7 +23,7 @@ public final class DisconnectListener {
     @Subscribe
     public void onDisconnect(@NotNull final DisconnectEvent event) {
         final Player player = event.getPlayer();
-        final String token = plugin.removePlayerSession(player.getUniqueId());
+        final String token = plugin.removePlayerSession(player);
         plugin.getRedis().deletePlayerSessionAsync(player.getUniqueId(), token);
     }
 }
