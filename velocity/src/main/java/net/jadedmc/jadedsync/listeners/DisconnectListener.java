@@ -23,6 +23,13 @@ public final class DisconnectListener {
     @Subscribe
     public void onDisconnect(@NotNull final DisconnectEvent event) {
         final Player player = event.getPlayer();
+        if (plugin.getAPI() instanceof net.jadedmc.jadedsync.platform.velocity.VelocityJadedSync api) {
+            api.onPlayerDisconnect(player).exceptionally(failure -> {
+                plugin.getLogger().warn("Unable to dispatch Velocity integration disconnect hooks for {}: {}",
+                        player.getUniqueId(), failure.getMessage());
+                return null;
+            });
+        }
         final String token = plugin.removePlayerSession(player);
         plugin.getRedis().deletePlayerSessionAsync(player.getUniqueId(), token);
     }
