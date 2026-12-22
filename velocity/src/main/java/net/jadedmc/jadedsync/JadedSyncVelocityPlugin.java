@@ -67,7 +67,7 @@ public class JadedSyncVelocityPlugin {
     private final ProxyServer proxyServer;
     private final Metrics.Factory metricsFactory;
     private final PlayerSessionRegistry playerSessions = new PlayerSessionRegistry();
-    private final JadedSync api;
+    private final VelocityJadedSync api;
 
     @Inject
     public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
