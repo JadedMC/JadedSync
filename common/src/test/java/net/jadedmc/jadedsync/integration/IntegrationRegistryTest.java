@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,7 +63,7 @@ class IntegrationRegistryTest {
         registry.publish("example", "hello").toCompletableFuture().join();
 
         assertEquals(List.of(new IntegrationMessage("example", "hello")), published);
-        assertThrows(IllegalArgumentException.class, () -> registry.publish("missing", "hello"));
+        assertThrows(CompletionException.class, () -> registry.publish("missing", "hello").toCompletableFuture().join());
     }
 
     @Test
