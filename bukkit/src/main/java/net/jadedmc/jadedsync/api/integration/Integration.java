@@ -25,7 +25,7 @@
 package net.jadedmc.jadedsync.api.integration;
 
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
-import net.jadedmc.jadedsync.database.RedisMessage;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
