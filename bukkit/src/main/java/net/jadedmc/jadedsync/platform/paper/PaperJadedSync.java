@@ -189,6 +189,8 @@ public final class PaperJadedSync implements JadedSync {
             final List<UUID> ids = List.copyOf(Objects.requireNonNull(recipients, "recipients"));
             Objects.requireNonNull(message, "message");
             if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " recipients are supported"));
             return submit(() -> {
                 redis().publish("jadedsync", RedisMessage.encode("player.message",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message)));
@@ -202,6 +204,8 @@ public final class PaperJadedSync implements JadedSync {
             if (serverName == null || serverName.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("serverName must not be blank"));
             if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " players are supported"));
             return submit(() -> {
                 redis().publish("jadedsync", RedisMessage.encode("player.connect",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("server", serverName.trim())));
