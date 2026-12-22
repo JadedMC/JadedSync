@@ -19,6 +19,7 @@
 package net.jadedmc.jadedsync.database;
 
 import net.jadedmc.jadedsync.protocol.RedisMessage;
+import net.jadedmc.jadedsync.protocol.SessionScripts;
 
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
