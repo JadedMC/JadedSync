@@ -95,7 +95,7 @@ public class PlayerJoinListener implements Listener {
                     }
                 });
             }
-            catch (IllegalStateException exceptionDuringShutdown) {
+            catch (RuntimeException exceptionDuringShutdown) {
                 plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
             }
         });
