@@ -145,8 +145,11 @@ public class JadedSyncPlayer {
      * Syncs the player's data to Redis.
      */
     public void syncData() {
+        // Serialize before scheduling I/O so mutable integration data is not read
+        // concurrently while the asynchronous Redis write is in progress.
+        final String json = this.toJson();
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            plugin.getRedis().set("jadedsync:players:" + this.uuid.toString(), this.toJson());
+            plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
         });
     }
 
@@ -160,7 +163,7 @@ public class JadedSyncPlayer {
                 .append("name", this.name)
                 .append("skin", this.skin)
                 .append("joinedTime", this.joinedTime)
-                .append("server", JadedSyncAPI.getCurrentInstance().getName());
+                .append("server", this.server);
 
         final Document integrationsDocument = new Document();
 
