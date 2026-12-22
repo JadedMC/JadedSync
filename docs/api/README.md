@@ -118,8 +118,12 @@ they must not assume they are running on a platform's main/event thread. Use
 the platform scheduler when a callback needs platform-thread access.
 
 The API is owned by the JadedSync plugin. Do not retain it after that plugin is
-disabled or shut down. Operations submitted during shutdown may fail rather
-than wait indefinitely.
+disabled or shut down. New submissions may fail once shutdown begins. On
+Velocity, operations accepted before shutdown normally drain before Redis is
+closed; the wait is bounded, so a forced shutdown can abandon queued work if
+the timeout expires. On Paper, tasks that have not started when the plugin is
+disabled fail their enabled-state check, while tasks already executing may
+finish before the shared executor and Redis are closed.
 
 ## Legacy Paper API migration
 
