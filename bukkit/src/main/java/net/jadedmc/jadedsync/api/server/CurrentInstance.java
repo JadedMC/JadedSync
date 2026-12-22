@@ -244,7 +244,9 @@ public class CurrentInstance {
 
         // Update integrations
         this.updateIntegrations();
-
+        if (plugin.getAPI() instanceof net.jadedmc.jadedsync.platform.paper.PaperJadedSync paperApi) {
+            paperApi.refreshServerIntegrations(this);
+        }
 
         // Store integrations.
         final Document integrationsDocument = new Document();
