@@ -10,6 +10,7 @@ import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import net.jadedmc.jadedsync.api.server.ServerInstance;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
+import net.jadedmc.jadedsync.protocol.RecipientIds;
 import org.bson.Document;
 
 import java.util.*;
@@ -216,11 +217,9 @@ public final class PaperJadedSync implements JadedSync {
     private final class PaperMessaging implements MessagingService {
         @Override
         public CompletionStage<Void> sendMessage(final Collection<UUID> recipients, final String message) {
-            final List<UUID> ids = List.copyOf(Objects.requireNonNull(recipients, "recipients"));
+            final List<UUID> ids = RecipientIds.copyOf(recipients);
             Objects.requireNonNull(message, "message");
             if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
-            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " recipients are supported"));
             return submit(() -> {
                 redis().publishRequired("jadedsync", RedisMessage.encode("player.message",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message)));
@@ -230,12 +229,10 @@ public final class PaperJadedSync implements JadedSync {
 
         @Override
         public CompletionStage<Void> connect(final Collection<UUID> players, final String serverName) {
-            final List<UUID> ids = List.copyOf(Objects.requireNonNull(players, "players"));
+            final List<UUID> ids = RecipientIds.copyOf(players);
             if (serverName == null || serverName.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("serverName must not be blank"));
             if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
-            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " players are supported"));
             return submit(() -> {
                 redis().publishRequired("jadedsync", RedisMessage.encode("player.connect",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("server", serverName.trim())));

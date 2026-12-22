@@ -65,8 +65,12 @@ cached network-wide count; on Velocity it returns the live number of players
 connected to that proxy. These platform-specific sources are intentional: a
 Paper backend has the network monitor, while a proxy has the authoritative
 live view of its connected players. Server discovery and player counts are
-best-effort snapshots and may change immediately after they are read.
-`findAll()` has no guaranteed ordering.
+best-effort snapshots and may change immediately after they are read. The
+status string uses `ONLINE`, `FULL`, `UNRESPONSIVE`, `CLOSED`, or
+`MAINTENANCE` for known backend states; `UNKNOWN` represents an absent or
+unrecognized status. Paper's live `current()` snapshot reports `FULL` when
+the backend has reached its configured positive capacity. `findAll()` has no
+guaranteed ordering.
 
 ## Messaging and transfers
 
@@ -84,7 +88,10 @@ players whose backend is unavailable may not be acted upon.
 
 A single message supports at most 1,000 target UUIDs. Split larger collections
 into batches. Empty recipient collections complete successfully without
-publishing. Null object references are rejected synchronously with
+publishing. Duplicate recipient UUIDs are sent only once, preserving their
+first-occurrence order. The 1,000-recipient input limit is checked before
+deduplication, so oversized collections are rejected even if they contain
+repeated UUIDs. Null object references are rejected synchronously with
 `NullPointerException`. Invalid textual values, oversized recipient
 collections, unavailable Redis, publish failures, and executor saturation are
 reported through a failed completion stage.
