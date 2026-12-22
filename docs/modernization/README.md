@@ -119,6 +119,10 @@ Still outstanding:
 - Player persistence now uses a plugin-wide coordinator keyed by UUID, so detached `JadedSyncPlayer` objects in the same Paper process share one revision sequence. Stale queued snapshots are discarded, rejected submissions do not invalidate an earlier accepted snapshot, and per-player Redis writes are serialized without holding the revision lock during network I/O. Per-player coordinator state is removed when its pending writes finish, avoiding an unbounded UUID-state cache. This is process-local ordering; cross-backend distributed write arbitration remains future work.
 - `PlayerPersistenceCoordinator` now has an injectable writer/executor seam, with Paper-module unit tests for stale queued snapshots, executor rejection rollback, independent UUIDs, and recovery after a failed Redis write. These tests exercise the ordering logic without requiring a live Paper server or Redis instance.
 
+### Distributed player-session fencing implementation slice
+
+The shared protocol module now defines a validated `PlayerSession` value and a `readPlayerSession` parser for the planned `player.session` notification payload (`uuid`, opaque `token`, and target `backend`). The parser rejects malformed UUIDs, blank/oversized tokens, whitespace in tokens, and blank/oversized backend names. Unit tests cover valid and invalid payloads. This is protocol groundwork only: Velocity does not yet issue session tokens, Paper does not yet consume them, and Redis writes/deletes are not yet fenced.
+
 ### Distributed player-session fencing design
 
 The next persistence change must fence writes by the *current backend connection*, not merely by UUID or proxy login. A fresh opaque token is required for every successful Velocity `ServerConnectedEvent`, including backend transfers. Reusing a login-wide token would allow a delayed write from the previous Paper backend to pass after a server switch.
