@@ -74,7 +74,8 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     private PlayerSnapshot playerSnapshot(final String json) {
         final Document document = Document.parse(json);
         final Map<String, String> integrations = new HashMap<>();
-        final Document stored = document.get("integrations", Document.class);
+        final Object integrationsValue = document.get("integrations");
+        final Document stored = integrationsValue instanceof Document value ? value : null;
         if (stored != null) stored.forEach((key, value) -> {
             if (value instanceof Document data) integrations.put(key, data.toJson());
         });
