@@ -115,6 +115,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>net.jadedmc</groupId>
+            <artifactId>common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
             <version>[26.3.build,)</version>
@@ -130,14 +135,7 @@
         </dependency>
 
         <!-- Bson -->
-        <dependency>
-            <groupId>org.mongodb</groupId>
-            <artifactId>bson</artifactId>
-            <version>5.5.1</version>
-            <scope>compile</scope>
-        </dependency>
-
-        <!-- bStats -->
+<!-- bStats -->
         <dependency>
             <groupId>org.bstats</groupId>
             <artifactId>bstats-bukkit</artifactId>
@@ -201,11 +199,5 @@
             <version>0.1.0-platform.59-dev.6.1-9cfd057</version>
             <scope>provided</scope>
         </dependency>
-            <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <version>5.12.2</version>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
+</dependencies>
 </project>
