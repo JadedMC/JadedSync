@@ -69,7 +69,7 @@ public class Redis implements AutoCloseable {
         String username = plugin.getConfigManager().getConfig().getString("Redis.username");
         String password = plugin.getConfigManager().getConfig().getString("Redis.password");
         // Bound connection establishment and socket reads so Redis outages cannot stall callers indefinitely.
-        jedisPool = new JedisPool(config, host, port, 2_000, 2_000, username, password);
+        jedisPool = new JedisPool(config, host, port, 2_000, username, password, false);
         subscribe();
     }
 
