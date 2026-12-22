@@ -14,7 +14,9 @@
  * The above copyright notice and this permission notice shall be included in all
  * copies or substantial portions of the Software.
  *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
  */
 package net.jadedmc.jadedsync.api.player;
 
@@ -27,6 +29,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Coordinates persistence revisions across every player object representing the same UUID.
@@ -35,14 +40,41 @@ import java.util.concurrent.Executor;
  * Redis writes ordered without making callers wait for an in-flight network operation.
  */
 public final class PlayerPersistenceCoordinator {
-    private final JadedSyncBukkitPlugin plugin;
     private final Executor executor;
+    private final BiConsumer<UUID, String> writer;
+    private final BooleanSupplier enabled;
+    private final Consumer<String> errorLogger;
     private final Map<UUID, PlayerState> states = new HashMap<>();
 
     public PlayerPersistenceCoordinator(@NotNull final JadedSyncBukkitPlugin plugin,
                                         @NotNull final Executor executor) {
-        this.plugin = Objects.requireNonNull(plugin, "Plugin must not be null");
+        Objects.requireNonNull(plugin, "Plugin must not be null");
         this.executor = Objects.requireNonNull(executor, "Executor must not be null");
+        this.writer = (playerId, json) -> {
+            final Redis redis = plugin.getRedis();
+            if (redis != null && redis.isSet()) {
+                redis.set("jadedsync:players:" + playerId, json);
+            }
+        };
+        this.enabled = plugin::isEnabled;
+        this.errorLogger = message -> {
+            if (plugin.isEnabled()) {
+                plugin.getLogger().warning(message);
+            }
+        };
+    }
+
+    /**
+     * Injectable constructor for deterministic concurrency tests.
+     */
+    PlayerPersistenceCoordinator(@NotNull final Executor executor,
+                                 @NotNull final BiConsumer<UUID, String> writer,
+                                 @NotNull final BooleanSupplier enabled,
+                                 @NotNull final Consumer<String> errorLogger) {
+        this.executor = Objects.requireNonNull(executor, "Executor must not be null");
+        this.writer = Objects.requireNonNull(writer, "Writer must not be null");
+        this.enabled = Objects.requireNonNull(enabled, "Enabled supplier must not be null");
+        this.errorLogger = Objects.requireNonNull(errorLogger, "Error logger must not be null");
     }
 
     /**
@@ -72,10 +104,8 @@ public final class PlayerPersistenceCoordinator {
             catch (RuntimeException exception) {
                 state.revision = previousRevision;
                 release(playerId, state);
-                if (plugin.isEnabled()) {
-                    plugin.getLogger().warning("Unable to queue player data sync for " + playerId + ": "
-                            + exception.getMessage());
-                }
+                errorLogger.accept("Unable to queue player data sync for " + playerId + ": "
+                        + exception.getMessage());
             }
         }
     }
@@ -89,23 +119,13 @@ public final class PlayerPersistenceCoordinator {
                     }
                 }
 
-                if (!plugin.isEnabled()) {
-                    return;
+                if (enabled.getAsBoolean()) {
+                    writer.accept(playerId, json);
                 }
-
-                final Redis redis = plugin.getRedis();
-                if (redis == null || !redis.isSet()) {
-                    return;
-                }
-
-                redis.set("jadedsync:players:" + playerId, json);
             }
         }
         catch (RuntimeException exception) {
-            if (plugin.isEnabled()) {
-                plugin.getLogger().warning("Unable to persist player data for " + playerId + ": "
-                        + exception.getMessage());
-            }
+            errorLogger.accept("Unable to persist player data for " + playerId + ": " + exception.getMessage());
         }
         finally {
             release(playerId, state);
