@@ -315,3 +315,21 @@ stored as its own Redis hash field, so updating one integration never replaces
 another integration's data or the main player record. Session cleanup removes
 the per-player integration hash. Server integration fields are stored
 separately from heartbeat records and are merged into server snapshots.
+
+
+### Platform-specific lifecycle hooks
+
+Integrations that need live platform objects can implement the matching optional
+extension interface in addition to `NetworkIntegration`:
+
+- Paper: `net.jadedmc.jadedsync.platform.paper.integration.PaperIntegration`
+  exposes player join/quit and backend heartbeat hooks, plus player/server
+  data collection. All callbacks run on the Paper primary thread.
+- Velocity: `net.jadedmc.jadedsync.platform.velocity.integration.VelocityIntegration`
+  exposes backend connection/disconnect hooks and player/backend data
+  collection. Callbacks run on JadedSync's bounded API worker, and the
+  connection hook runs only after Redis has accepted the new session token.
+
+Register these implementations through the same `api.integrations().register(...)`
+method. Each platform invokes only its own extension interface, while the
+shared message and integration-data contracts remain platform-neutral.
