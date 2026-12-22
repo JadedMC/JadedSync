@@ -82,9 +82,12 @@ saturation are reported through a failed completion stage.
 ## Snapshot semantics
 
 `PlayerSnapshot` and `ServerSnapshot` are immutable records. Their
-collections are defensive immutable copies. Integration values are serialized
-JSON strings keyed by integration identifier; callers can parse them using
-their preferred JSON library. Snapshot timestamps are Unix epoch milliseconds.
+collections are defensive immutable copies. Server snapshots include the
+recorded online player UUIDs, tags, and available integration payloads;
+Paper's `current()` snapshot reads the live online player list and current
+integration cache. Integration values are serialized JSON strings keyed by
+integration identifier; callers can parse them using their preferred JSON
+library. Snapshot timestamps are Unix epoch milliseconds.
 
 ## Threading and lifecycle
 
