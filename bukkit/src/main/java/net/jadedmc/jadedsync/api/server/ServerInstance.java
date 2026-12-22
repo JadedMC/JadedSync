@@ -118,7 +118,8 @@ public class ServerInstance {
         }
 
         // Load integration payloads when present.
-        final Document integrationsDocument = document.get("integrations", Document.class);
+        final Object integrationsValue = document.get("integrations");
+        final Document integrationsDocument = integrationsValue instanceof Document value ? value : null;
         if (integrationsDocument != null) {
             for (final String integration : integrationsDocument.keySet()) {
                 final Document integrationDocument = integrationsDocument.get(integration, Document.class);
