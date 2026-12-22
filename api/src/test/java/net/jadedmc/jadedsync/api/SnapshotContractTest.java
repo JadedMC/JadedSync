@@ -34,11 +34,11 @@ class SnapshotContractTest {
     @Test
     void playerSnapshotRejectsMissingOrBlankIdentity() {
         assertThrows(NullPointerException.class,
-                () -> new PlayerSnapshot(null, "Player", "", 0L, "", Map.of()));
+                () -> new PlayerSnapshot(null, "Player", "", Instant.EPOCH, "", Map.of()));
         assertThrows(NullPointerException.class,
-                () -> new PlayerSnapshot(UUID.randomUUID(), null, "", 0L, "", Map.of()));
+                () -> new PlayerSnapshot(UUID.randomUUID(), null, "", Instant.EPOCH, "", Map.of()));
         assertThrows(IllegalArgumentException.class,
-                () -> new PlayerSnapshot(UUID.randomUUID(), "  ", "", 0L, "", Map.of()));
+                () -> new PlayerSnapshot(UUID.randomUUID(), "  ", "", Instant.EPOCH, "", Map.of()));
     }
 
     @Test
