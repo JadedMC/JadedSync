@@ -32,7 +32,7 @@ public final class ServerConnectedListener {
         plugin.setPlayerSession(player, token);
         plugin.getRedis().installPlayerSessionAsync(player.getUniqueId(), token, backend, () -> {
             if (plugin.getAPI() instanceof net.jadedmc.jadedsync.platform.velocity.VelocityJadedSync api) {
-                api.onPlayerServerConnected(player, event.getServer()).exceptionally(failure -> {
+                api.onPlayerServerConnected(player, event.getServer(), token).exceptionally(failure -> {
                     plugin.getLogger().warn("Unable to dispatch Velocity integration hooks for {}: {}",
                             player.getUniqueId(), failure.getMessage());
                     return null;
