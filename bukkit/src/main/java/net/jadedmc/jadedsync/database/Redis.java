@@ -35,6 +35,8 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import redis.clients.jedis.JedisPubSub;
+import redis.clients.jedis.params.ScanParams;
+import redis.clients.jedis.resps.ScanResult;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -141,11 +143,23 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    /**
+     * Iterates matching keys without blocking Redis with the O(N) KEYS command.
+     * The returned set is a point-in-time best-effort snapshot while keys may change.
+     */
     public Set<String> keys(@NotNull final String pattern) {
         if (jedisPool == null || closed) return Set.of();
+        final Set<String> matches = new HashSet<>();
+        final ScanParams params = new ScanParams().match(pattern).count(256);
         try (Jedis jedis = jedisPool.getResource()) {
-            return jedis.keys(pattern);
+            String cursor = ScanParams.SCAN_POINTER_START;
+            do {
+                final ScanResult<String> result = jedis.scan(cursor, params);
+                matches.addAll(result.getResult());
+                cursor = result.getCursor();
+            } while (!ScanParams.SCAN_POINTER_START.equals(cursor) && !closed);
         }
+        return Collections.unmodifiableSet(matches);
     }
 
     private void subscribe() {
