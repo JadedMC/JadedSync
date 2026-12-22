@@ -152,13 +152,31 @@ public class Redis implements AutoCloseable {
         if (closed || !stillCurrent.getAsBoolean()) return;
         try {
             messageExecutor.execute(() -> {
-                if (!stillCurrent.getAsBoolean()) return;
-                try (Jedis jedis = jedisPool.getResource()) {
-                    redisOperation.accept(jedis);
-                }
-                catch (RuntimeException exception) {
-                    retrySessionTransition(playerId, operation, stillCurrent, redisOperation,
-                            attempt, exception);
+                // Tasks accepted in event order must run even if a later disconnect has
+                // already updated the local registry; their following cleanup is queued
+                // behind them. Only delayed retries from rejected submissions are fenced.
+                if (attempt > 0 && !stillCurrent.getAsBoolean()) return;
+                for (int redisAttempt = 0; redisAttempt < 4; redisAttempt++) {
+                    try (Jedis jedis = jedisPool.getResource()) {
+                        redisOperation.accept(jedis);
+                        return;
+                    }
+                    catch (RuntimeException exception) {
+                        if (redisAttempt == 3) {
+                            plugin.getLogger().warn("Unable to {} player session for {} after 4 attempts: {}",
+                                    operation, playerId, exception.getMessage());
+                            return;
+                        }
+                        try {
+                            TimeUnit.MILLISECONDS.sleep(250L << redisAttempt);
+                        }
+                        catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            plugin.getLogger().warn("Interrupted while retrying {} for player {}",
+                                    operation, playerId);
+                            return;
+                        }
+                    }
                 }
             });
         }
@@ -174,7 +192,7 @@ public class Redis implements AutoCloseable {
                                         final RuntimeException cause) {
         if (closed || !stillCurrent.getAsBoolean()) return;
         if (attempt >= 3) {
-            plugin.getLogger().warn("Unable to {} player session for {} after {} attempts: {}",
+            plugin.getLogger().warn("Unable to queue {} for player {} after {} attempts: {}",
                     operation, playerId, attempt + 1, cause.getMessage());
             return;
         }
