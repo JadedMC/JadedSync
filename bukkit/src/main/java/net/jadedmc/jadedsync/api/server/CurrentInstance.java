@@ -28,7 +28,7 @@ import eu.cloudnetservice.driver.inject.InjectionLayer;
 import eu.cloudnetservice.wrapper.configuration.WrapperConfiguration;
 import io.papermc.paper.ServerBuildInfo;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
-import Integration;
+import net.jadedmc.jadedsync.api.integration.Integration;
 import org.bson.Document;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
