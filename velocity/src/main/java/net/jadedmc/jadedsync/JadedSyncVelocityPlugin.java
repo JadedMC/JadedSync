@@ -44,7 +44,6 @@ import net.jadedmc.jadedsync.listeners.DisconnectListener;
 import net.jadedmc.jadedsync.listeners.ServerConnectedListener;
 import net.jadedmc.jadedsync.protocol.PlayerSessionRegistry;
 
-import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
 import com.google.inject.Inject;
@@ -65,15 +64,13 @@ public class JadedSyncVelocityPlugin {
     private YamlDocument config;
     private final Logger logger;
     private final ProxyServer proxyServer;
-    private final Metrics.Factory metricsFactory;
     private final PlayerSessionRegistry playerSessions = new PlayerSessionRegistry();
     private final VelocityJadedSync api;
 
     @Inject
-    public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
+    public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory) {
         this.proxyServer = proxyServer;
         this.logger = logger;
-        this.metricsFactory = metricsFactory;
 
         // Load the configuration file.
         try {
@@ -107,8 +104,6 @@ public class JadedSyncVelocityPlugin {
         proxyServer.getEventManager().register(this, new ServerConnectedListener(this));
         proxyServer.getEventManager().register(this, new DisconnectListener(this));
 
-        // Enable bStats
-        metricsFactory.make(this, 26851);
     }
 
     @Subscribe
