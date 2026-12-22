@@ -50,6 +50,8 @@ import java.util.function.BiPredicate;
  */
 public class Redis implements AutoCloseable {
     private static final String SET_PLAYER_IF_SESSION_SCRIPT = SessionScripts.SET_PLAYER_IF_ACTIVE;
+    private static final String SET_PLAYER_INTEGRATION_SCRIPT = SessionScripts.SET_PLAYER_INTEGRATION_IF_ACTIVE;
+    private static final String DELETE_PLAYER_INTEGRATION_SCRIPT = SessionScripts.DELETE_PLAYER_INTEGRATION_IF_ACTIVE;
     private final JadedSyncBukkitPlugin plugin;
     private final JedisPool jedisPool;
     private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
@@ -155,6 +157,56 @@ public class Redis implements AutoCloseable {
                     List.of("jadedsync:sessions:" + playerId, "jadedsync:players:" + playerId),
                     List.of(token, json));
             return Long.valueOf(1L).equals(result);
+        }
+    }
+
+    public boolean setPlayerIntegrationDataIfSession(final UUID playerId, final String token,
+                                                     final String integrationId, final String json) {
+        if (jedisPool == null || closed || token == null || token.isBlank()) return false;
+        try (Jedis jedis = jedisPool.getResource()) {
+            final Object result = jedis.eval(SET_PLAYER_INTEGRATION_SCRIPT,
+                    List.of("jadedsync:sessions:" + playerId, "jadedsync:integrations:players:" + playerId),
+                    List.of(token, integrationId, json));
+            return Long.valueOf(1L).equals(result);
+        }
+    }
+
+    public boolean deletePlayerIntegrationDataIfSession(final UUID playerId, final String token,
+                                                        final String integrationId) {
+        if (jedisPool == null || closed || token == null || token.isBlank()) return false;
+        try (Jedis jedis = jedisPool.getResource()) {
+            final Object result = jedis.eval(DELETE_PLAYER_INTEGRATION_SCRIPT,
+                    List.of("jadedsync:sessions:" + playerId, "jadedsync:integrations:players:" + playerId),
+                    List.of(token, integrationId));
+            return Long.valueOf(1L).equals(result);
+        }
+    }
+
+    public Map<String, String> getPlayerIntegrationData(final UUID playerId) {
+        if (jedisPool == null || closed) return Map.of();
+        try (Jedis jedis = jedisPool.getResource()) {
+            return Map.copyOf(jedis.hgetAll("jadedsync:integrations:players:" + playerId));
+        }
+    }
+
+    public Map<String, String> getServerIntegrationData(final String serverName) {
+        if (jedisPool == null || closed) return Map.of();
+        try (Jedis jedis = jedisPool.getResource()) {
+            return Map.copyOf(jedis.hgetAll("jadedsync:integrations:servers:" + serverName));
+        }
+    }
+
+    public void setServerIntegrationData(final String serverName, final String integrationId, final String json) {
+        if (jedisPool == null || closed) throw new IllegalStateException("Redis is not available");
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.hset("jadedsync:integrations:servers:" + serverName, integrationId, json);
+        }
+    }
+
+    public void deleteServerIntegrationData(final String serverName, final String integrationId) {
+        if (jedisPool == null || closed) throw new IllegalStateException("Redis is not available");
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.hdel("jadedsync:integrations:servers:" + serverName, integrationId);
         }
     }
 

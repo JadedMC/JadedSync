@@ -56,6 +56,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 public class Redis implements AutoCloseable {
     private static final String INSTALL_SESSION_SCRIPT = SessionScripts.INSTALL;
     private static final String DELETE_SESSION_SCRIPT = SessionScripts.DELETE_IF_ACTIVE;
+    private static final String SET_PLAYER_INTEGRATION_SCRIPT = SessionScripts.SET_PLAYER_INTEGRATION_IF_ACTIVE;
+    private static final String DELETE_PLAYER_INTEGRATION_SCRIPT = SessionScripts.DELETE_PLAYER_INTEGRATION_IF_ACTIVE;
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
@@ -135,6 +137,58 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    public boolean setPlayerIntegrationDataIfSession(final java.util.UUID playerId, final String token,
+                                                     final String integrationId, final String json) {
+        if (closed || token == null || token.isBlank()) return false;
+        try (Jedis jedis = jedisPool.getResource()) {
+            final Object result = jedis.eval(SET_PLAYER_INTEGRATION_SCRIPT,
+                    java.util.List.of("jadedsync:sessions:" + playerId,
+                            "jadedsync:integrations:players:" + playerId),
+                    java.util.List.of(token, integrationId, json));
+            return Long.valueOf(1L).equals(result);
+        }
+    }
+
+    public boolean deletePlayerIntegrationDataIfSession(final java.util.UUID playerId, final String token,
+                                                        final String integrationId) {
+        if (closed || token == null || token.isBlank()) return false;
+        try (Jedis jedis = jedisPool.getResource()) {
+            final Object result = jedis.eval(DELETE_PLAYER_INTEGRATION_SCRIPT,
+                    java.util.List.of("jadedsync:sessions:" + playerId,
+                            "jadedsync:integrations:players:" + playerId),
+                    java.util.List.of(token, integrationId));
+            return Long.valueOf(1L).equals(result);
+        }
+    }
+
+    public Map<String, String> getPlayerIntegrationData(final java.util.UUID playerId) {
+        if (closed) return Map.of();
+        try (Jedis jedis = jedisPool.getResource()) {
+            return Map.copyOf(jedis.hgetAll("jadedsync:integrations:players:" + playerId));
+        }
+    }
+
+    public Map<String, String> getServerIntegrationData(final String serverName) {
+        if (closed) return Map.of();
+        try (Jedis jedis = jedisPool.getResource()) {
+            return Map.copyOf(jedis.hgetAll("jadedsync:integrations:servers:" + serverName));
+        }
+    }
+
+    public void setServerIntegrationData(final String serverName, final String integrationId, final String json) {
+        if (closed) throw new IllegalStateException("Redis is not available");
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.hset("jadedsync:integrations:servers:" + serverName, integrationId, json);
+        }
+    }
+
+    public void deleteServerIntegrationData(final String serverName, final String integrationId) {
+        if (closed) throw new IllegalStateException("Redis is not available");
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.hdel("jadedsync:integrations:servers:" + serverName, integrationId);
+        }
+    }
+
     public void set(String key, String value) {
         if (closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
@@ -187,7 +241,8 @@ public class Redis implements AutoCloseable {
                 jedis -> jedis.eval(DELETE_SESSION_SCRIPT,
                         java.util.List.of("jadedsync:sessions:" + playerId,
                                 "jadedsync:session-backends:" + playerId,
-                                "jadedsync:players:" + playerId),
+                                "jadedsync:players:" + playerId,
+                                "jadedsync:integrations:players:" + playerId),
                         java.util.List.of(token)), 0);
     }
 

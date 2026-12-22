@@ -4,6 +4,7 @@
 package net.jadedmc.jadedsync.api;
 
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
+import net.jadedmc.jadedsync.api.integration.IntegrationDataService;
 
 /** Platform-neutral entry point for the JadedSync API. */
 public interface JadedSync {
@@ -15,4 +16,6 @@ public interface JadedSync {
     MessagingService messaging();
     /** Registration and cross-platform messaging for integrations. */
     IntegrationService integrations();
+    /** Atomic per-integration player and backend data storage. */
+    IntegrationDataService integrationData();
 }

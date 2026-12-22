@@ -295,3 +295,23 @@ This initial shared contract provides registration and cross-platform message
 delivery. Platform-specific data collection hooks (such as Bukkit player state
 or Velocity connection metadata) are a separate layer, keeping the common API
 free of platform classes.
+
+
+## Integration-owned data
+
+The shared `api.integrations()` registry handles registration and messages.
+Use `api.integrationData()` to store each integration's player or backend
+payload independently:
+
+```java
+api.integrationData().setPlayerData(playerId, "example", "{\\"level\\":42}");
+api.integrationData().setServerData("survival-1", "example", "{\\"region\\":\\"eu\\"}");
+```
+
+Values must be JSON objects. Player writes and removals are fenced by the
+active proxy-issued session token. A stale backend therefore cannot overwrite
+or delete data belonging to a player's newer connection. Each integration is
+stored as its own Redis hash field, so updating one integration never replaces
+another integration's data or the main player record. Session cleanup removes
+the per-player integration hash. Server integration fields are stored
+separately from heartbeat records and are merged into server snapshots.

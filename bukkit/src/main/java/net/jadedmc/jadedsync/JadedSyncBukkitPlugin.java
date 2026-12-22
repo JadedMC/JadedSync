@@ -141,6 +141,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin implements JadedSync
                                     .append("address", current.getAddress())
                                     .append("port", current.getPort())));
                     redis.del("jadedsync:servers:backend:" + current.getName());
+                    redis.del("jadedsync:integrations:servers:" + current.getName());
                 }
             }
             catch (RuntimeException exception) {

@@ -26,8 +26,18 @@ public final class SessionScripts {
     /** Removes session and player data only when the supplied token is still active. */
     public static final String DELETE_IF_ACTIVE =
             "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
-            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); redis.call('DEL', KEYS[3]); return 1 " +
+            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); redis.call('DEL', KEYS[3]); redis.call('DEL', KEYS[4]); return 1 " +
             "else return 0 end";
+
+    /** Writes one integration field only while the player session token is current. */
+    public static final String SET_PLAYER_INTEGRATION_IF_ACTIVE =
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
+            "redis.call('HSET', KEYS[2], ARGV[2], ARGV[3]); return 1 else return 0 end";
+
+    /** Removes one integration field only while the player session token is current. */
+    public static final String DELETE_PLAYER_INTEGRATION_IF_ACTIVE =
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
+            "redis.call('HDEL', KEYS[2], ARGV[2]); return 1 else return 0 end";
 
     /** Writes a player snapshot only while its proxy-issued session token is current. */
     public static final String SET_PLAYER_IF_ACTIVE =
