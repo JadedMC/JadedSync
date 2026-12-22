@@ -4,6 +4,7 @@ package net.jadedmc.jadedsync.listeners;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
+import net.jadedmc.jadedsync.platform.paper.PaperJadedSync;
 import net.jadedmc.jadedsync.api.server.InstanceStatus;
 import net.jadedmc.jadedsync.protocol.PendingPlayerJoins;
 import net.jadedmc.jadedsync.utils.chat.ChatUtils;
@@ -211,6 +212,7 @@ public class PlayerJoinListener implements Listener {
             plugin.getIntegrationManager().getIntegrations()
                     .forEach(integration -> integration.onPlayerJoin(newPlayer));
             newPlayer.syncData();
+            if (plugin.getAPI() instanceof PaperJadedSync paperApi) paperApi.onPlayerJoin(player);
         }
         else {
             jadedSyncPlayer.bindSessionToken(sessionToken);
@@ -220,6 +222,7 @@ public class PlayerJoinListener implements Listener {
                     .forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
             jadedSyncPlayer.updateIntegrations();
             jadedSyncPlayer.syncData();
+            if (plugin.getAPI() instanceof PaperJadedSync paperApi) paperApi.onPlayerJoin(player);
         }
     }
 
