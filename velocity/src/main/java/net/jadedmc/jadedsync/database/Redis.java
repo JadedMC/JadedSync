@@ -216,7 +216,14 @@ public class Redis implements AutoCloseable {
      */
     public void installPlayerSessionAsync(final java.util.UUID playerId, final String token,
                                           final String backend) {
+        installPlayerSessionAsync(playerId, token, backend, () -> {});
+    }
+
+    /** Runs the callback only after Redis has accepted the current session installation. */
+    public void installPlayerSessionAsync(final java.util.UUID playerId, final String token,
+                                          final String backend, final Runnable afterInstall) {
         if (closed) return;
+        Objects.requireNonNull(afterInstall, "afterInstall");
         final String sessionKey = "jadedsync:sessions:" + playerId;
         final String backendKey = "jadedsync:session-backends:" + playerId;
         final String notification = RedisMessage.encode("player.session",
@@ -230,6 +237,13 @@ public class Redis implements AutoCloseable {
                             java.util.List.of(token, backend, notification));
                     plugin.getLogger().info("Installed JadedSync session for player " + playerId
                             + " on backend '" + backend + "'");
+                    try {
+                        afterInstall.run();
+                    }
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warn("Post-install integration dispatch failed for {}: {}",
+                                playerId, exception.getMessage());
+                    }
                 }, 0);
     }
 
