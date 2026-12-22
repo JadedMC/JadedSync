@@ -244,7 +244,7 @@ public class InstanceCMD extends AbstractCommand {
         ChatUtils.chat(sender, "<center><secondary><st>             </st> <primary><bold>Current Instance</bold> <secondary><st>             </st>");
         ChatUtils.chat(sender, "  <primary>Name: <white>" + instance.getName());
         ChatUtils.chat(sender, "  <primary>Players: <white>" + instance.getOnline() + "<secondary>/<white>" + instance.getCapacity());
-        ChatUtils.chat(sender, "  <primary>Version: <white>1." + instance.getMajorVersion() + "." + instance.getMinorVersion());
+        ChatUtils.chat(sender, "  <primary>Version: <white>" + instance.getVersion());
         ChatUtils.chat(sender, "  <primary>Address: <white>" + instance.getAddress() + ":" + instance.getPort());
         ChatUtils.chat(sender, "  <primary>Status: " + instance.getStatus().getDisplayName());
         ChatUtils.chat(sender, "  <primary>Uptime: <white>" + DurationFormatUtils.formatDurationWords(instance.getUptime(), true, true));

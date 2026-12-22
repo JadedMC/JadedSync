@@ -50,7 +50,7 @@ public class PlayersGUI extends CustomGUI {
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             // Get all players and sort them by username.
             final TreeMap<String, JadedSyncPlayer> players = new TreeMap<>();
-            for(final JadedSyncPlayer player : JadedSyncAPI.getPlayers().values()) {
+            for(final JadedSyncPlayer player : JadedSyncAPI.getPlayers().getPlayers()) {
                 players.put(player.getName(), player);
             }
 

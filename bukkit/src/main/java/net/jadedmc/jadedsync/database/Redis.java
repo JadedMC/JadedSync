@@ -139,6 +139,8 @@ public class Redis {
                     jedis.subscribe(new JedisPubSub() {
                         @Override
                         public void onMessage(String channel, String msg) {
+                            System.out.println("Redis: " + msg);
+
                             String[] args = msg.split(" ", 3);
 
                             switch(args[0]) {

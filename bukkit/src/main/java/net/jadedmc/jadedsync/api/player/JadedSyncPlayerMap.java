@@ -24,26 +24,30 @@
  */
 package net.jadedmc.jadedsync.api.player;
 
-import org.bukkit.entity.Player;
+import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-public class JadedSyncPlayerMap extends HashMap<UUID, JadedSyncPlayer> {
+public class JadedSyncPlayerMap {
+    private final ConcurrentHashMap<UUID, JadedSyncPlayer> playersByUUID = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JadedSyncPlayer> playersByName = new ConcurrentHashMap<>();
+
+    public void add(@NotNull final JadedSyncPlayer player) {
+        this.playersByUUID.put(player.getUniqueId(), player);
+        this.playersByName.put(player.getName(), player);
+    }
+
     /**
      * Check if the map contains a player with a given username.
      * @param username Username to check.
      * @return true if the player is contained, false if they are not.
      */
     public boolean contains(@NotNull final String username) {
-        for(final JadedSyncPlayer syncPlayer : this.values()) {
-            if(syncPlayer.getName().equalsIgnoreCase(username)) {
-                return true;
-            }
-        }
-
-        return false;
+        return playersByName.contains(username);
     }
 
     /**
@@ -52,7 +56,7 @@ public class JadedSyncPlayerMap extends HashMap<UUID, JadedSyncPlayer> {
      * @return true if the player is contained, false if they are not.
      */
     public boolean contains(@NotNull final UUID uuid) {
-        return containsKey(uuid);
+        return playersByUUID.contains(uuid);
     }
 
     /**
@@ -60,7 +64,7 @@ public class JadedSyncPlayerMap extends HashMap<UUID, JadedSyncPlayer> {
      * @param player Player to check.
      * @return true if the player is contained, false if they are not.
      */
-    public boolean contains(@NotNull final Player player) {
+    public boolean contains(@NotNull final OfflinePlayer player) {
         return contains(player.getUniqueId());
     }
 
@@ -70,12 +74,39 @@ public class JadedSyncPlayerMap extends HashMap<UUID, JadedSyncPlayer> {
      * @return The associated player, null if not found.
      */
     public JadedSyncPlayer get(@NotNull final String username) {
-        for(final JadedSyncPlayer syncPlayer : this.values()) {
+        for(final JadedSyncPlayer syncPlayer : this.playersByName.values()) {
             if(syncPlayer.getName().equalsIgnoreCase(username)) {
                 return syncPlayer;
             }
         }
 
         return null;
+    }
+
+    public JadedSyncPlayer get(@NotNull final UUID uuid) {
+        for(final JadedSyncPlayer syncPlayer : this.playersByUUID.values()) {
+            if(syncPlayer.getUniqueId().equals(uuid)) {
+                return syncPlayer;
+            }
+        }
+
+        return null;
+    }
+
+    public void remove(@NotNull final JadedSyncPlayer player) {
+        this.playersByUUID.remove(player.getUniqueId());
+        this.playersByName.remove(player.getName());
+    }
+
+    public void remove(@NotNull final UUID uuid) {
+        final JadedSyncPlayer player = get(uuid);
+
+        if(player == null) {return;}
+        this.playersByUUID.remove(player.getUniqueId());
+        this.playersByName.remove(player.getName());
+    }
+
+    public Collection<JadedSyncPlayer> getPlayers() {
+        return this.playersByUUID.values();
     }
 }

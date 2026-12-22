@@ -26,6 +26,7 @@ package net.jadedmc.jadedsync.api.server;
 
 import eu.cloudnetservice.driver.inject.InjectionLayer;
 import eu.cloudnetservice.wrapper.configuration.WrapperConfiguration;
+import io.papermc.paper.ServerBuildInfo;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import org.bson.Document;
@@ -44,11 +45,10 @@ import java.util.*;
  */
 public class CurrentInstance {
     private final JadedSyncBukkitPlugin plugin;
-    private final String name;
+    private String name;
     private final long startTime;
     private InstanceStatus status;
-    private final int majorVersion;
-    private final int minorVersion;
+    private final String version;
     private String address;
     private final int port;
     private final Map<String, String> integrations = new HashMap<>();
@@ -71,9 +71,8 @@ public class CurrentInstance {
         this.startTime = System.currentTimeMillis();
         this.status = InstanceStatus.ONLINE;
 
-        final String version = Bukkit.getServer().getBukkitVersion().split("-")[0];
-        this.majorVersion = Integer.parseInt(version.split("\\.")[1]);
-        this.minorVersion = Integer.parseInt(version.split("\\.")[2]);
+        ServerBuildInfo info = ServerBuildInfo.buildInfo();
+        this.version = info.minecraftVersionId();
 
         // Get the IP address of the machine it's being run on.
         try(final DatagramSocket socket = new DatagramSocket()){
@@ -139,22 +138,8 @@ public class CurrentInstance {
         return "";
     }
 
-    /**
-     * Get the major version of the server.
-     * E.G 1.X.4
-     * @return Server major version.
-     */
-    public int getMajorVersion() {
-        return this.majorVersion;
-    }
-
-    /**
-     * Get the minor version of the server.
-     * E.G 1.20.X
-     * @return Server minor version.
-     */
-    public int getMinorVersion() {
-        return this.minorVersion;
+    public String getVersion() {
+        return this.version;
     }
 
     /**
@@ -243,8 +228,7 @@ public class CurrentInstance {
                 .append("address", getAddress())
                 .append("port", getPort())
                 .append("startTime", getStartTime())
-                .append("majorVersion", this.majorVersion)
-                .append("minorVersion", this.minorVersion)
+                .append("version", this.version)
                 .append("tags", this.tags);
 
         // Add all online players to the document.

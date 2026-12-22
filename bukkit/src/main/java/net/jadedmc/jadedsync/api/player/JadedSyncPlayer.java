@@ -160,7 +160,7 @@ public class JadedSyncPlayer {
                 .append("name", this.name)
                 .append("skin", this.skin)
                 .append("joinedTime", this.joinedTime)
-                .append("server", this.server);
+                .append("server", JadedSyncAPI.getCurrentInstance().getName());
 
         final Document integrationsDocument = new Document();
 

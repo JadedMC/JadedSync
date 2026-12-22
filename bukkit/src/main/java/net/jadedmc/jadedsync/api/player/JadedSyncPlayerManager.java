@@ -32,7 +32,7 @@ public class JadedSyncPlayerManager {
     private final JadedSyncPlayerMap players = new JadedSyncPlayerMap();
 
     public void addPlayer(@NotNull final JadedSyncPlayer player) {
-        this.players.put(player.getUniqueId(), player);
+        this.players.add(player);
     }
 
     public JadedSyncPlayer getPlayer(@NotNull final UUID uuid) {

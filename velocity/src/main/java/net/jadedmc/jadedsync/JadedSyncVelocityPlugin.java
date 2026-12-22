@@ -68,6 +68,9 @@ public class JadedSyncVelocityPlugin {
 
         // Load the configuration file.
         try {
+            config = YamlDocument.create(new File(dataDirectory.toFile(), "config.yml"), getClass().getResourceAsStream("/config.yml"));
+
+            /*
             config = YamlDocument.create(new File(dataDirectory.toFile(), "config.yml"),
                     Objects.requireNonNull(getClass().getResourceAsStream("/config.yml")),
                     GeneralSettings.DEFAULT,
@@ -76,6 +79,8 @@ public class JadedSyncVelocityPlugin {
                     UpdaterSettings.builder().setVersioning(new BasicVersioning("file-version")).setOptionSorting(UpdaterSettings.OptionSorting.SORT_BY_DEFAULTS).build());
             config.update();
             config.save();
+
+             */
         }
         catch(IOException exception) {
             exception.printStackTrace();

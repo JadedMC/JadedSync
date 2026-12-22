@@ -15,8 +15,8 @@
     <artifactId>bukkit</artifactId>
 
     <properties>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -62,7 +62,11 @@
                         </relocation>
                         <relocation>
                             <pattern>org.bstats</pattern>
-                            <shadedPattern>net.jadedmc.jadedsync.listeners.bstats</shadedPattern>
+                            <shadedPattern>net.jadedmc.jadedsync.libraries.bstats</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.cryptomorin.xseries</pattern>
+                            <shadedPattern>net.jadedmc.jadedsync.libraries.xseries</shadedPattern>
                         </relocation>
                     </relocations>
                 </configuration>
@@ -93,13 +97,21 @@
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
         </repository>
+        <repository>
+            <id>simplecloud</id>
+            <url>https://repo.simplecloud.app/snapshots</url>
+        </repository>
+        <repository>
+            <id>buf</id>
+            <url>https://buf.build/gen/maven</url>
+        </repository>
     </repositories>
 
     <dependencies>
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>1.20.4-R0.1-SNAPSHOT</version>
+            <version>[26.3.build,)</version>
             <scope>provided</scope>
         </dependency>
 
@@ -147,7 +159,7 @@
         <dependency>
             <groupId>com.github.cryptomorin</groupId>
             <artifactId>XSeries</artifactId>
-            <version>13.5.1</version>
+            <version>14.0.0</version>
             <scope>compile</scope>
         </dependency>
 
@@ -173,6 +185,14 @@
             <groupId>eu.cloudnetservice.cloudnet</groupId>
             <artifactId>wrapper-jvm-api</artifactId>
             <version>4.0.0-RC14</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- SimpleCloud -->
+        <dependency>
+            <groupId>app.simplecloud.api</groupId>
+            <artifactId>api</artifactId>
+            <version>0.1.0-platform.59-dev.6.1-9cfd057</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

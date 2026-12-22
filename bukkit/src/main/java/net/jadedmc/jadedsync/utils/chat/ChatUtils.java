@@ -149,11 +149,26 @@ public class ChatUtils {
         message = message.replace("<secondary>", "<color:#fae39b>");
 
         // Checks for the "<center>" tag, which centers a message.
-        if(message.startsWith("<center>")) {
-            message = centerText(message.replaceFirst("<center>", ""));
+        final String[] lines = message.replaceAll("\n", "<newline>").split("<newline>");
+        final StringBuilder builder = new StringBuilder();
+
+        for(final String line : lines) {
+            // Checks for the "<center>" tag, which centers a message.
+            if(line.startsWith("<center>")) {
+                builder.append(centerText(line.replaceFirst("<center>", ""))).append("<newline>");
+            }
+            else {
+                builder.append(line).append("<newline>");
+            }
         }
 
-        return MiniMessage.miniMessage().deserialize(replaceLegacy(message));
+        final String result = builder.toString();
+
+        if(result.contains("<newline>")) {
+            return MiniMessage.miniMessage().deserialize(replaceLegacy(result.substring(0, result.length() - 9)));
+        }
+
+        return MiniMessage.miniMessage().deserialize(replaceLegacy(result));
     }
 
     /**

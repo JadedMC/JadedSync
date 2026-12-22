@@ -25,8 +25,11 @@
 package net.jadedmc.jadedsync.commands;
 
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
+import net.jadedmc.jadedsync.api.JadedSyncAPI;
+import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.gui.InstancesGUI;
 import net.jadedmc.jadedsync.gui.PlayersGUI;
+import net.jadedmc.jadedsync.utils.chat.ChatUtils;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -58,9 +61,30 @@ public class JadedSyncCMD extends AbstractCommand {
 
         // Process sub commands.
         switch(args[0].toLowerCase()) {
+            case "dump" -> dumpCMD(sender, args);
             case "instances", "servers" -> instancesCMD(sender);
             case "players", "online" -> playersCMD(sender);
+            case "debug" -> {
+                ChatUtils.chat(sender, "Redis Port: " + plugin.getConfigManager().getConfig().getInt("Redis.port"));
+            }
         }
+    }
+
+    public void dumpCMD(@NotNull final CommandSender sender, @NotNull final String[] args) {
+        if(args.length < 2) {
+            return;
+        }
+
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            final String username = args[1];
+            final JadedSyncPlayer player = JadedSyncAPI.getPlayer(username);
+
+            if(player == null) {
+                return;
+            }
+
+            ChatUtils.chat(sender, player.toJson());
+        });
     }
 
     /**

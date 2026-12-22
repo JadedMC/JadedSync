@@ -139,7 +139,7 @@ public class JadedSyncAPI {
             for(@NotNull final String key : keys) {
                 final String json = jedis.get(key);
                 final JadedSyncPlayer player = new JadedSyncPlayer(plugin, json);
-                players.put(player.getUniqueId(), player);
+                players.add(player);
             }
         }
 

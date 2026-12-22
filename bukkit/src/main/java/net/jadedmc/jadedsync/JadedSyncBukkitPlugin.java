@@ -24,6 +24,7 @@
  */
 package net.jadedmc.jadedsync;
 
+import app.simplecloud.api.CloudApi;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.integration.IntegrationManager;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayerManager;

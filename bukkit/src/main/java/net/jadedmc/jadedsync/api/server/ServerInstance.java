@@ -38,8 +38,7 @@ public class ServerInstance {
     private final int capacity;
     private final InstanceStatus status;
     private final long lastHeartbeat;
-    private final int majorVersion;
-    private final int minorVersion;
+    private final String version;
     private final String address;
     private final int port;
     private final long startTime;
@@ -55,8 +54,7 @@ public class ServerInstance {
         this.name = document.getString("serverName");
         this.online = document.getInteger("online");
         this.capacity = document.getInteger("capacity");
-        this.majorVersion = document.getInteger("majorVersion");
-        this.minorVersion = document.getInteger("minorVersion");
+        this.version = document.getString("version");
         this.address = document.getString("address");
         this.port = document.getInteger("port");
         this.lastHeartbeat = document.getLong("heartbeat");
@@ -219,7 +217,7 @@ public class ServerInstance {
      * @return String form of the server version.
      */
     public String getVersion() {
-        return "1." + majorVersion + "." + minorVersion;
+        return this.version;
     }
 
     /**
