@@ -1,26 +1,20 @@
 /*
  * This file is part of JadedSync, licensed under the MIT License.
  *
- *  Copyright (c) JadedMC
- *  Copyright (c) contributors
+ * Copyright (c) JadedMC
+ * Copyright (c) contributors
  *
- *  Permission is hereby granted, free of charge, to any person obtaining a copy
- *  of this software and associated documentation files (the "Software"), to deal
- *  in the Software without restriction, including without limitation the rights
- *  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- *  copies of the Software, and to permit persons to whom the Software is
- *  furnished to do so, subject to the following conditions:
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
  *
- *  The above copyright notice and this permission notice shall be included in all
- *  copies or substantial portions of the Software.
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
  *
- *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- *  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- *  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- *  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- *  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- *  SOFTWARE.
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 package net.jadedmc.jadedsync.database;
 
@@ -40,40 +34,38 @@ import redis.clients.jedis.JedisPoolConfig;
 import redis.clients.jedis.JedisPubSub;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Manages the connection process to Redis.
  */
-public class Redis {
+public class Redis implements AutoCloseable {
     private final JadedSyncBukkitPlugin plugin;
     private final JedisPool jedisPool;
+    private volatile JedisPubSub subscription;
+    private volatile Thread subscriberThread;
+    private volatile boolean closed;
 
-    /**
-     * Connects to Redis.
-     * @param plugin Instance of the plugin.
-     */
     public Redis(@NotNull final JadedSyncBukkitPlugin plugin) {
         this.plugin = plugin;
-
-        // Exit if Redis is not set up.
-        if(!this.isSet()) {
+        if (!isSet()) {
             jedisPool = null;
             return;
         }
 
-        JedisPoolConfig jedisPoolConfig = new JedisPoolConfig();
-        jedisPoolConfig.setMaxTotal(16);
-        jedisPoolConfig.setMaxIdle(8);
-        jedisPoolConfig.setMinIdle(1);
-        jedisPoolConfig.setBlockWhenExhausted(true);
+        JedisPoolConfig config = new JedisPoolConfig();
+        config.setMaxTotal(16);
+        config.setMaxIdle(8);
+        config.setMinIdle(1);
+        config.setBlockWhenExhausted(true);
+        config.setMaxWait(java.time.Duration.ofSeconds(2));
+        config.setTestOnBorrow(true);
 
         String host = plugin.getConfigManager().getConfig().getString("Redis.host");
         int port = plugin.getConfigManager().getConfig().getInt("Redis.port");
         String username = plugin.getConfigManager().getConfig().getString("Redis.username");
         String password = plugin.getConfigManager().getConfig().getString("Redis.password");
-
-        jedisPool = new JedisPool(jedisPoolConfig, host, port, username, password);
-
+        jedisPool = new JedisPool(config, host, port, username, password);
         subscribe();
     }
 
@@ -85,138 +77,182 @@ public class Redis {
         return jedisPool;
     }
 
-    public void publish(String channel,  String message) {
-        try(Jedis publisher = jedisPool.getResource()) {
+    public void publish(String channel, String message) {
+        try (Jedis publisher = jedisPool.getResource()) {
             publisher.publish(channel, message);
         }
     }
 
     public void publishAsync(@NotNull final String channel, @NotNull final String message) {
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            publish(channel, message);
+        if (closed || jedisPool == null) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (!closed) {
+                try {
+                    publish(channel, message);
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Unable to publish Redis message: " + exception.getMessage());
+                }
+            }
         });
     }
 
     public void set(String key, String value) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        try (Jedis jedis = jedisPool.getResource()) {
             jedis.set(key, value);
         }
     }
 
     public void sadd(String key, String value) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        try (Jedis jedis = jedisPool.getResource()) {
             jedis.sadd(key, value);
         }
     }
 
     public void del(String key) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        if (jedisPool == null) {
+            return;
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
             jedis.del(key);
         }
     }
 
     public boolean exists(@NotNull final String key) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        try (Jedis jedis = jedisPool.getResource()) {
             return jedis.exists(key);
         }
     }
 
     public String get(@NotNull final String key) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        try (Jedis jedis = jedisPool.getResource()) {
             return jedis.get(key);
         }
     }
 
     public Set<String> keys(@NotNull final String pattern) {
-        try(Jedis jedis = jedisPool.getResource()) {
+        try (Jedis jedis = jedisPool.getResource()) {
             return jedis.keys(pattern);
         }
     }
 
-    public void subscribe() {
-        new Thread("Redis Subscriber") {
-            @Override
-            public void run() {
-
+    private void subscribe() {
+        subscriberThread = new Thread(() -> {
+            while (!closed) {
                 try (Jedis jedis = jedisPool.getResource()) {
-                    jedis.subscribe(new JedisPubSub() {
+                    final JedisPubSub listener = new JedisPubSub() {
                         @Override
-                        public void onMessage(String channel, String msg) {
-                            System.out.println("Redis: " + msg);
-
-                            String[] args = msg.split(" ", 3);
-
-                            switch(args[0]) {
-                                case "instance" -> {
-                                    switch (args[1]) {
-                                        case "close" -> {
-                                            plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.CLOSED);
-                                            return;
-                                        }
-
-                                        case "open" -> {
-                                            plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.ONLINE);
-                                            return;
-                                        }
-                                    }
-
-                                    return;
-                                }
-
-                                case "connect" -> {
-                                    final Collection<UUID> uuids = new HashSet<>();
-
-                                    for(final String uuid : args[1].split(",")) {
-                                        uuids.add(UUID.fromString(uuid));
-                                    }
-
-                                    for(final UUID uuid : uuids) {
-                                        final Player player = Bukkit.getPlayer(uuid);
-
-                                        if(player == null) {
-                                            continue;
-                                        }
-
-                                        // Creates the message
-                                        ByteArrayDataOutput out = ByteStreams.newDataOutput();
-                                        out.writeUTF("Connect");
-                                        out.writeUTF(args[2]);
-
-                                        // Sends the message using the first player online.
-                                        player.sendPluginMessage(plugin, "BungeeCord", out.toByteArray());
-                                    }
-                                }
-
-                                case "integration" -> {
-                                    final Integration integration = plugin.getIntegrationManager().getIntegration(args[1]);
-
-                                    if(integration == null) {
-                                        return;
-                                    }
-
-                                    integration.onMessageReceive(args[2]);
-                                }
-
-                                case "message" -> {
-                                    final Collection<UUID> uuids = new HashSet<>();
-                                    String message = StringUtils.join(Arrays.copyOfRange(args, 2, args.length), " ");
-
-                                    for(final String uuid : args[1].split(",")) {
-                                        uuids.add(UUID.fromString(uuid));
-                                    }
-
-                                    for(UUID uuid : uuids) {
-                                        ChatUtils.chat(uuid, message);
-                                    }
-                                }
+                        public void onMessage(String channel, String message) {
+                            if (closed || !plugin.isEnabled()) {
+                                return;
                             }
+                            // Redis callbacks run on the subscriber thread. Defer all Bukkit
+                            // and plugin integration work to the server thread.
+                            Bukkit.getScheduler().runTask(plugin, () -> handleMessage(message));
                         }
-                    }, "jadedsync");
+                    };
+                    subscription = listener;
+                    jedis.subscribe(listener, "jadedsync");
                 }
-                catch (Exception exception) {
-                    exception.printStackTrace();
+                catch (RuntimeException exception) {
+                    if (!closed) {
+                        plugin.getLogger().warning("Redis subscriber disconnected: " + exception.getMessage());
+                        try {
+                            Thread.sleep(1000L);
+                        }
+                        catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                }
+                finally {
+                    subscription = null;
                 }
             }
-        }.start();
+        }, "JadedSync-Redis-Subscriber");
+        subscriberThread.setDaemon(true);
+        subscriberThread.start();
+    }
+
+    private void handleMessage(final String message) {
+        if (closed || !plugin.isEnabled() || message == null || message.isBlank()) {
+            return;
+        }
+
+        final String[] args = message.split(" ", 3);
+        try {
+            switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "instance" -> {
+                    if (args.length < 2) return;
+                    switch (args[1].toLowerCase(Locale.ROOT)) {
+                        case "close" -> plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.CLOSED);
+                        case "open" -> plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.ONLINE);
+                        default -> plugin.getLogger().warning("Ignoring unknown instance command: " + args[1]);
+                    }
+                }
+                case "connect" -> {
+                    if (args.length < 3) return;
+                    for (String value : new HashSet<>(Arrays.asList(args[1].split(",")))) {
+                        final UUID uuid = UUID.fromString(value);
+                        final Player player = Bukkit.getPlayer(uuid);
+                        if (player == null) continue;
+
+                        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+                        output.writeUTF("Connect");
+                        output.writeUTF(args[2]);
+                        player.sendPluginMessage(plugin, "BungeeCord", output.toByteArray());
+                    }
+                }
+                case "integration" -> {
+                    if (args.length < 3) return;
+                    final Integration integration = plugin.getIntegrationManager().getIntegration(args[1]);
+                    if (integration != null) {
+                        integration.onMessageReceive(args[2]);
+                    }
+                }
+                case "message" -> {
+                    if (args.length < 3) return;
+                    for (String value : new HashSet<>(Arrays.asList(args[1].split(",")))) {
+                        ChatUtils.chat(UUID.fromString(value), args[2]);
+                    }
+                }
+                default -> plugin.getLogger().fine("Ignoring unknown Redis message type: " + args[0]);
+            }
+        }
+        catch (IllegalArgumentException exception) {
+            plugin.getLogger().warning("Ignoring malformed Redis message: " + exception.getMessage());
+        }
+        catch (RuntimeException exception) {
+            plugin.getLogger().severe("Error handling Redis message: " + exception.getMessage());
+        }
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+
+        final JedisPubSub activeSubscription = subscription;
+        if (activeSubscription != null) {
+            activeSubscription.unsubscribe();
+        }
+
+        final Thread thread = subscriberThread;
+        if (thread != null) {
+            thread.interrupt();
+            try {
+                thread.join(TimeUnit.SECONDS.toMillis(2));
+            }
+            catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        if (jedisPool != null) {
+            jedisPool.close();
+        }
     }
 }
