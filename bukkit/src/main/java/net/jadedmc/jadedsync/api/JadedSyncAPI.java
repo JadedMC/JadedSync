@@ -31,7 +31,7 @@ import net.jadedmc.jadedsync.api.player.JadedSyncPlayerMap;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import net.jadedmc.jadedsync.api.server.ServerInstance;
 import net.jadedmc.jadedsync.database.Redis;
-import net.jadedmc.jadedsync.database.RedisMessage;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
