@@ -70,10 +70,14 @@ public class PlayerJoinListener implements Listener {
         // Verify the token off-thread before mutating the live player object.
         try {
             CompletableFuture.supplyAsync(() -> {
-                final String currentToken = plugin.getRedis().get("jadedsync:sessions:" + playerId);
-                final String backend = plugin.getRedis().get("jadedsync:session-backends:" + playerId);
+                // MGET reads both keys in one Redis command, so a backend transfer
+                // cannot produce a token/backend pair from different session versions.
+                final java.util.List<String> session = plugin.getRedis().jedisPool().getResource()
+                        .mget("jadedsync:sessions:" + playerId,
+                                "jadedsync:session-backends:" + playerId);
                 final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
-                return sessionToken.equals(currentToken) && currentBackend.equals(backend);
+                return session.size() == 2 && sessionToken.equals(session.get(0))
+                        && currentBackend.equals(session.get(1));
             }, plugin.getAsyncExecutor()).whenComplete((isCurrent, exception) -> {
                 if (exception != null || !Boolean.TRUE.equals(isCurrent) || !plugin.isEnabled()) return;
                 try {
@@ -106,11 +110,17 @@ public class PlayerJoinListener implements Listener {
             CompletableFuture.supplyAsync(() -> {
                 // Pub/Sub notifications may be delayed or reordered. Always confirm the
                 // supplied token against Redis before loading or binding player state.
-                final String token = plugin.getRedis().get("jadedsync:sessions:" + playerId);
-                final String backend = plugin.getRedis().get("jadedsync:session-backends:" + playerId);
+                // Read the fencing token and backend atomically. Separate GETs could
+                // straddle a proxy transfer and observe values from different sessions.
+                final java.util.List<String> session;
+                try (redis.clients.jedis.Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
+                    session = jedis.mget("jadedsync:sessions:" + playerId,
+                            "jadedsync:session-backends:" + playerId);
+                }
+                final String token = session.get(0);
+                final String backend = session.get(1);
                 final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
-                if (token == null || token.isBlank() || !currentBackend.equals(backend)
-                        || (suppliedToken != null && !suppliedToken.equals(token))) return null;
+                if (token == null || token.isBlank() || !currentBackend.equals(backend)) return null;
                 return new LoadedPlayer(JadedSyncAPI.getPlayer(playerId), token);
             }, plugin.getAsyncExecutor()).whenComplete((loadedPlayer, exception) -> {
                 if (!plugin.isEnabled()) {
