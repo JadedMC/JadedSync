@@ -28,7 +28,8 @@ import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,8 +38,16 @@ public class JadedSyncPlayerMap {
     private final ConcurrentHashMap<String, JadedSyncPlayer> playersByName = new ConcurrentHashMap<>();
 
     public void add(@NotNull final JadedSyncPlayer player) {
-        this.playersByUUID.put(player.getUniqueId(), player);
-        this.playersByName.put(player.getName(), player);
+        final UUID uuid = player.getUniqueId();
+        final String name = normalize(player.getName());
+        final JadedSyncPlayer previous = playersByUUID.put(uuid, player);
+
+        // A player may have changed their username since the previous insertion.
+        if (previous != null) {
+            playersByName.remove(normalize(previous.getName()), previous);
+        }
+
+        playersByName.put(name, player);
     }
 
     /**
@@ -47,7 +56,7 @@ public class JadedSyncPlayerMap {
      * @return true if the player is contained, false if they are not.
      */
     public boolean contains(@NotNull final String username) {
-        return playersByName.contains(username);
+        return playersByName.containsKey(normalize(username));
     }
 
     /**
@@ -56,7 +65,7 @@ public class JadedSyncPlayerMap {
      * @return true if the player is contained, false if they are not.
      */
     public boolean contains(@NotNull final UUID uuid) {
-        return playersByUUID.contains(uuid);
+        return playersByUUID.containsKey(uuid);
     }
 
     /**
@@ -74,39 +83,37 @@ public class JadedSyncPlayerMap {
      * @return The associated player, null if not found.
      */
     public JadedSyncPlayer get(@NotNull final String username) {
-        for(final JadedSyncPlayer syncPlayer : this.playersByName.values()) {
-            if(syncPlayer.getName().equalsIgnoreCase(username)) {
-                return syncPlayer;
-            }
-        }
-
-        return null;
+        return playersByName.get(normalize(username));
     }
 
     public JadedSyncPlayer get(@NotNull final UUID uuid) {
-        for(final JadedSyncPlayer syncPlayer : this.playersByUUID.values()) {
-            if(syncPlayer.getUniqueId().equals(uuid)) {
-                return syncPlayer;
-            }
-        }
-
-        return null;
+        return playersByUUID.get(uuid);
     }
 
     public void remove(@NotNull final JadedSyncPlayer player) {
-        this.playersByUUID.remove(player.getUniqueId());
-        this.playersByName.remove(player.getName());
+        playersByUUID.remove(player.getUniqueId(), player);
+        playersByName.remove(normalize(player.getName()), player);
     }
 
     public void remove(@NotNull final UUID uuid) {
-        final JadedSyncPlayer player = get(uuid);
+        final JadedSyncPlayer player = playersByUUID.remove(uuid);
 
-        if(player == null) {return;}
-        this.playersByUUID.remove(player.getUniqueId());
-        this.playersByName.remove(player.getName());
+        if (player == null) {
+            return;
+        }
+
+        playersByName.remove(normalize(player.getName()), player);
     }
 
+    /**
+     * Get a snapshot of all players currently in the map.
+     * @return An immutable collection of players.
+     */
     public Collection<JadedSyncPlayer> getPlayers() {
-        return this.playersByUUID.values();
+        return List.copyOf(playersByUUID.values());
+    }
+
+    private String normalize(@NotNull final String username) {
+        return username.toLowerCase(Locale.ROOT);
     }
 }
