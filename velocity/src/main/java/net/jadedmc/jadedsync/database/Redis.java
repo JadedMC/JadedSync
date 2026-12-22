@@ -49,7 +49,10 @@ public class Redis {
         this.plugin = plugin;
 
         JedisPoolConfig jedisPoolConfig = new JedisPoolConfig();
-        jedisPoolConfig.setMaxTotal(Integer.MAX_VALUE);
+        jedisPoolConfig.setMaxTotal(16);
+        jedisPoolConfig.setMaxIdle(8);
+        jedisPoolConfig.setMinIdle(1);
+        jedisPoolConfig.setBlockWhenExhausted(true);
 
         String host = plugin.getConfig().getString("Redis.host");
         int port = plugin.getConfig().getInt("Redis.port");
