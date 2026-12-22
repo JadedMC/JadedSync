@@ -107,11 +107,11 @@ public class JadedSyncAPI {
     }
 
     public static CompletableFuture<JadedSyncPlayer> getPlayerAsync(@NotNull final UUID uuid) {
-        return CompletableFuture.supplyAsync(() -> getPlayer(uuid));
+        return CompletableFuture.supplyAsync(() -> getPlayer(uuid), plugin.getAsyncExecutor());
     }
 
     public static CompletableFuture<JadedSyncPlayer> getPlayerAsync(@NotNull final String username) {
-        return CompletableFuture.supplyAsync(() -> getPlayer(username));
+        return CompletableFuture.supplyAsync(() -> getPlayer(username), plugin.getAsyncExecutor());
     }
 
     public static List<JadedSyncPlayer> getPlayers(@NotNull final Collection<UUID> uuids) {
@@ -155,11 +155,11 @@ public class JadedSyncAPI {
     }
 
     public static CompletableFuture<List<JadedSyncPlayer>> getPlayersAsync(@NotNull final Collection<UUID> uuids) {
-        return CompletableFuture.supplyAsync(() -> getPlayers(uuids));
+        return CompletableFuture.supplyAsync(() -> getPlayers(uuids), plugin.getAsyncExecutor());
     }
 
     public static CompletableFuture<JadedSyncPlayerMap> getPlayersAsync() {
-        return CompletableFuture.supplyAsync(JadedSyncAPI::getPlayers);
+        return CompletableFuture.supplyAsync(JadedSyncAPI::getPlayers, plugin.getAsyncExecutor());
     }
 
     /**
@@ -173,7 +173,7 @@ public class JadedSyncAPI {
     }
 
     public static CompletableFuture<Boolean> hasPlayerAsync(@NotNull final UUID uuid) {
-        return CompletableFuture.supplyAsync(() -> hasPlayer(uuid));
+        return CompletableFuture.supplyAsync(() -> hasPlayer(uuid), plugin.getAsyncExecutor());
     }
 
     public static void registerIntegration(@NotNull final Integration integration) {
