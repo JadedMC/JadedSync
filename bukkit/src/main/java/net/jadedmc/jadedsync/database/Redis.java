@@ -18,6 +18,8 @@
  */
 package net.jadedmc.jadedsync.database;
 
+import net.jadedmc.jadedsync.protocol.RedisMessage;
+
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 
