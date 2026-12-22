@@ -61,7 +61,9 @@ public class InstanceMonitor implements AutoCloseable {
                 plugin, currentInstance::heartbeat, 0L, 5L * 20L));
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskLater(
                 plugin, () -> plugin.getRedis().publishAsync("jadedsync",
-                        RedisMessage.encode("server.register", new Document("name", currentInstance.getName()))), 20L));
+                        RedisMessage.encode("server.register", new Document("name", currentInstance.getName())
+                                .append("address", currentInstance.getAddress())
+                                .append("port", currentInstance.getPort()))), 20L));
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskTimer(
                 plugin, () -> getInstancesAsync().thenAccept(instances -> {
                     int total = instances.stream().mapToInt(ServerInstance::getOnline).sum();
