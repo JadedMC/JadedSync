@@ -13,6 +13,7 @@ import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.RecipientIds;
 import net.jadedmc.jadedsync.integration.IntegrationRegistry;
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
+import net.jadedmc.jadedsync.api.integration.IntegrationDataService;
 import org.bson.Document;
 
 import java.util.*;
@@ -34,6 +35,7 @@ public final class PaperJadedSync implements JadedSync {
     private final PlayerService players = new PaperPlayers();
     private final ServerService servers = new PaperServers();
     private final MessagingService messaging = new PaperMessaging();
+    private final IntegrationDataService integrationData = new PaperIntegrationData();
     private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
         redis().publishRequired("jadedsync", RedisMessage.encode("integration.message",
                 new Document("integration", message.integrationId()).append("message", message.message())));
@@ -48,6 +50,7 @@ public final class PaperJadedSync implements JadedSync {
     @Override public ServerService servers() { return servers; }
     @Override public MessagingService messaging() { return messaging; }
     @Override public IntegrationService integrations() { return integrations; }
+    @Override public IntegrationDataService integrationData() { return integrationData; }
 
     /** Delivers a Redis integration message on Paper's primary thread. */
     public void dispatchIntegrationMessage(final String integrationId, final String message) {
@@ -106,7 +109,8 @@ public final class PaperJadedSync implements JadedSync {
                 document.getString("skin"),
                 Instant.ofEpochMilli(longValue(document.get("joinedTime"), 0L)),
                 document.getString("server"),
-                integrationData);
+                mergeIntegrationData(integrationData, redis().getPlayerIntegrationData(
+                        UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")))));
     }
 
     private ServerSnapshot serverSnapshot(final String json) {
@@ -122,7 +126,57 @@ public final class PaperJadedSync implements JadedSync {
         return new ServerSnapshot(instance.getName(), instance.getAddress(), instance.getPort(),
                 ServerStatus.from(instance.getStatus().name()), instance.getCapacity(), instance.getOnline(),
                 Instant.ofEpochMilli(instance.getStartTime()), Instant.ofEpochMilli(instance.getLastHeartbeat()), instance.getVersion(),
-                instance.getPlayers(), List.copyOf(instance.getTags()), instance.getIntegrations());
+                instance.getPlayers(), List.copyOf(instance.getTags()), mergeIntegrationData(
+                        instance.getIntegrations(), redis().getServerIntegrationData(instance.getName())));
+    }
+
+    private static Map<String, String> mergeIntegrationData(final Map<String, String> legacy, final Map<String, String> atomic) {
+        final Map<String, String> merged = new HashMap<>(legacy);
+        merged.putAll(atomic);
+        return Map.copyOf(merged);
+    }
+
+    private final class PaperIntegrationData implements IntegrationDataService {
+        @Override public CompletionStage<Boolean> setPlayerData(UUID playerId, String integrationId, String json) {
+            Objects.requireNonNull(playerId, "playerId");
+            final String id = validateIntegrationId(integrationId), value = validateJsonObject(json);
+            return submit(() -> {
+                final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
+                if (player == null || player.getSessionToken() == null) return false;
+                return redis().setPlayerIntegrationDataIfSession(playerId, player.getSessionToken(), id, value);
+            });
+        }
+        @Override public CompletionStage<Boolean> removePlayerData(UUID playerId, String integrationId) {
+            Objects.requireNonNull(playerId, "playerId");
+            final String id = validateIntegrationId(integrationId);
+            return submit(() -> {
+                final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
+                if (player == null || player.getSessionToken() == null) return false;
+                return redis().deletePlayerIntegrationDataIfSession(playerId, player.getSessionToken(), id);
+            });
+        }
+        @Override public CompletionStage<Void> setServerData(String serverName, String integrationId, String json) {
+            final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
+            final String value = validateJsonObject(json);
+            return submit(() -> { redis().setServerIntegrationData(server, id, value); return null; });
+        }
+        @Override public CompletionStage<Void> removeServerData(String serverName, String integrationId) {
+            final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
+            return submit(() -> { redis().deleteServerIntegrationData(server, id); return null; });
+        }
+    }
+    private static String validateIntegrationId(String id) {
+        if (id == null || !id.matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")) throw new IllegalArgumentException("Invalid integration ID");
+        return id;
+    }
+    private static String validateServerName(String name) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("serverName must not be blank");
+        return name.trim();
+    }
+    private static String validateJsonObject(String json) {
+        if (json == null || json.isBlank()) throw new IllegalArgumentException("Integration JSON must not be blank");
+        Document.parse(json);
+        return json;
     }
 
     private final class PaperPlayers implements PlayerService {

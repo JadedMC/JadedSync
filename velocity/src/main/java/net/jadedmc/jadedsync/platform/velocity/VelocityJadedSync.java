@@ -9,6 +9,7 @@ import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.RecipientIds;
 import net.jadedmc.jadedsync.integration.IntegrationRegistry;
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
+import net.jadedmc.jadedsync.api.integration.IntegrationDataService;
 import org.bson.Document;
 import redis.clients.jedis.Jedis;
 
@@ -34,6 +35,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     private final PlayerService players = new Players();
     private final ServerService servers = new Servers();
     private final MessagingService messaging = new Messaging();
+    private final IntegrationDataService integrationData = new VelocityIntegrationData();
     private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
         final String payload = RedisMessage.encode("integration.message",
                 new Document("integration", message.integrationId()).append("message", message.message()));
@@ -49,6 +51,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public ServerService servers() { return servers; }
     @Override public MessagingService messaging() { return messaging; }
     @Override public IntegrationService integrations() { return integrations; }
+    @Override public IntegrationDataService integrationData() { return integrationData; }
 
     /** Queues integration callbacks away from the Redis subscriber thread. */
     public CompletionStage<Void> dispatchIntegrationMessage(final String integrationId, final String message) {
@@ -118,7 +121,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         }
     }
 
-    private PlayerSnapshot playerSnapshot(final String json) {
+    private PlayerSnapshot playerSnapshot(final String json, final Jedis jedis) {
         final Document document = Document.parse(json);
         final Map<String, String> integrations = new HashMap<>();
         final Object integrationsValue = document.get("integrations");
@@ -126,6 +129,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         if (stored != null) stored.forEach((key, value) -> {
             if (!key.isBlank() && value instanceof Document data) integrations.put(key, data.toJson());
         });
+        integrations.putAll(jedis.hgetAll("jadedsync:integrations:players:" + document.getString("uuid")));
         return new PlayerSnapshot(UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
                 document.getString("skin"), Instant.ofEpochMilli(longValue(document.get("joinedTime"), 0L)),
@@ -152,7 +156,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         return number.longValue();
     }
 
-    private ServerSnapshot serverSnapshot(final String json) {
+    private ServerSnapshot serverSnapshot(final String json, final Jedis jedis) {
         final Document document = Document.parse(json);
         final List<UUID> playerIds = new ArrayList<>();
         final List<?> storedPlayers = document.getList("players", Object.class);
@@ -175,6 +179,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         if (stored != null) stored.forEach((key, value) -> {
             if (!key.isBlank() && value instanceof Document data) integrations.put(key, data.toJson());
         });
+        integrations.putAll(jedis.hgetAll("jadedsync:integrations:servers:" + document.getString("serverName")));
         return new ServerSnapshot(Objects.requireNonNull(document.getString("serverName"), "Server name missing"),
                 Objects.requireNonNull(document.getString("address"), "Server address missing"),
                 integerValue(document.get("port"), 0), status,
@@ -202,11 +207,52 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         return ServerStatus.from(storedStatus);
     }
 
+    private final class VelocityIntegrationData implements IntegrationDataService {
+        @Override public CompletionStage<Boolean> setPlayerData(UUID playerId, String integrationId, String json) {
+            Objects.requireNonNull(playerId, "playerId");
+            final String id = validateIntegrationId(integrationId), value = validateJsonObject(json);
+            return submit(() -> {
+                final String token = plugin.getPlayerSessionToken(playerId);
+                return token != null && plugin.getRedis().setPlayerIntegrationDataIfSession(playerId, token, id, value);
+            });
+        }
+        @Override public CompletionStage<Boolean> removePlayerData(UUID playerId, String integrationId) {
+            Objects.requireNonNull(playerId, "playerId");
+            final String id = validateIntegrationId(integrationId);
+            return submit(() -> {
+                final String token = plugin.getPlayerSessionToken(playerId);
+                return token != null && plugin.getRedis().deletePlayerIntegrationDataIfSession(playerId, token, id);
+            });
+        }
+        @Override public CompletionStage<Void> setServerData(String serverName, String integrationId, String json) {
+            final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
+            final String value = validateJsonObject(json);
+            return submit(() -> { plugin.getRedis().setServerIntegrationData(server, id, value); return null; });
+        }
+        @Override public CompletionStage<Void> removeServerData(String serverName, String integrationId) {
+            final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
+            return submit(() -> { plugin.getRedis().deleteServerIntegrationData(server, id); return null; });
+        }
+    }
+    private static String validateIntegrationId(String id) {
+        if (id == null || !id.matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")) throw new IllegalArgumentException("Invalid integration ID");
+        return id;
+    }
+    private static String validateServerName(String name) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("serverName must not be blank");
+        return name.trim();
+    }
+    private static String validateJsonObject(String json) {
+        if (json == null || json.isBlank()) throw new IllegalArgumentException("Integration JSON must not be blank");
+        Document.parse(json);
+        return json;
+    }
+
     private final class Players implements PlayerService {
         @Override public CompletionStage<Optional<PlayerSnapshot>> find(final UUID playerId) {
             Objects.requireNonNull(playerId, "playerId");
             return submit(() -> withRedis(jedis -> Optional.ofNullable(jedis.get(PLAYER_PREFIX + playerId))
-                    .filter(json -> !json.isBlank()).map(VelocityJadedSync.this::playerSnapshot)));
+                    .filter(json -> !json.isBlank()).map(json -> VelocityJadedSync.this.playerSnapshot(json, jedis))));
         }
 
         @Override public CompletionStage<Optional<PlayerSnapshot>> findByName(final String name) {
@@ -268,7 +314,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 final String json = jedis.get(SERVER_PREFIX + name.trim());
                 if (json == null || json.isBlank()) return Optional.empty();
                 try {
-                    return Optional.of(serverSnapshot(json));
+                    return Optional.of(serverSnapshot(json, jedis));
                 }
                 catch (RuntimeException ignored) {
                     return Optional.empty();
@@ -290,7 +336,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                         for (int i = 0; i < batch.size(); i++) {
                             final String json = values.get(i);
                             if (json == null || json.isBlank()) continue;
-                            try { result.put(batch.get(i), serverSnapshot(json)); }
+                            try { result.put(batch.get(i), serverSnapshot(json, jedis)); }
                             catch (RuntimeException ignored) { }
                         }
                     }
