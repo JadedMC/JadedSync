@@ -18,6 +18,8 @@
  */
 package net.jadedmc.jadedsync.database;
 
+import net.jadedmc.jadedsync.protocol.RedisMessage;
+
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
 import org.bson.Document;
