@@ -46,6 +46,75 @@ The returned type is `net.jadedmc.jadedsync.api.JadedSync`. Consumers should
 depend on `net.jadedmc:api` rather than `common`, platform adapter classes, or the shaded plugin JAR. The `common` module is an internal implementation module. The API is owned by the JadedSync plugin and must not be used after
 that plugin shuts down.
 
+
+## Runtime discovery
+
+The standalone API artifact also contains `JadedSyncProvider`, a small bridge
+interface implemented by both platform plugin instances. This lets an
+integration obtain the API without compiling against JadedSync's platform
+implementation classes.
+
+On Paper, declare JadedSync as a hard dependency in the integrating plugin's
+`plugin.yml` so it is loaded first:
+
+```yaml
+depend: [JadedSync]
+```
+
+Then discover the provider:
+
+```java
+import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.api.JadedSyncProvider;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+
+Plugin plugin = Bukkit.getPluginManager().getPlugin("JadedSync");
+if (!(plugin instanceof JadedSyncProvider provider)) {
+    throw new IllegalStateException("JadedSync API provider is unavailable");
+}
+JadedSync api = provider.getAPI();
+```
+
+On Velocity, declare the plugin dependency in the integrating plugin's
+annotation so Velocity loads JadedSync first:
+
+```java
+import com.velocitypowered.api.plugin.Dependency;
+import com.velocitypowered.api.plugin.Plugin;
+
+@Plugin(
+    id = "example",
+    name = "Example",
+    dependencies = {@Dependency(id = "jadedsync")}
+)
+public final class ExamplePlugin {
+    // ...
+}
+```
+
+Retrieve the provider from Velocity's plugin manager:
+
+```java
+import com.velocitypowered.api.proxy.ProxyServer;
+import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.api.JadedSyncProvider;
+
+JadedSyncProvider provider = proxyServer.getPluginManager()
+    .getPlugin("jadedsync")
+    .flatMap(container -> container.getInstance())
+    .filter(JadedSyncProvider.class::isInstance)
+    .map(JadedSyncProvider.class::cast)
+    .orElseThrow(() -> new IllegalStateException("JadedSync API provider is unavailable"));
+
+JadedSync api = provider.getAPI();
+```
+
+The integration must still include `net.jadedmc:api` on its compile classpath.
+The platform's JadedSync plugin supplies the provider implementation at
+runtime. Do not shade a second copy of the API into the integrating plugin;
+keep it as a compile-time dependency (for Maven, use `provided` scope).
+
 ## Player lookups
 
 All player lookups are asynchronous and return immutable snapshots:

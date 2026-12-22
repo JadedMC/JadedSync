@@ -39,6 +39,7 @@ import dev.dejvokep.boostedyaml.settings.loader.LoaderSettings;
 import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.api.JadedSyncProvider;
 import net.jadedmc.jadedsync.platform.velocity.VelocityJadedSync;
 import net.jadedmc.jadedsync.listeners.DisconnectListener;
 import net.jadedmc.jadedsync.listeners.ServerConnectedListener;
@@ -59,7 +60,7 @@ import java.util.Objects;
         url = "https://www.jadedmc.net",
         authors = {"JadedMC"}
 )
-public class JadedSyncVelocityPlugin {
+public class JadedSyncVelocityPlugin implements JadedSyncProvider {
     private final Redis redis;
     private YamlDocument config;
     private final Logger logger;
@@ -113,6 +114,7 @@ public class JadedSyncVelocityPlugin {
     }
 
     /** Returns the platform-neutral API for integrations running on Velocity. */
+    @Override
     public JadedSync getAPI() {
         return api;
     }

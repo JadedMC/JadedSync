@@ -27,6 +27,7 @@ package net.jadedmc.jadedsync;
 import app.simplecloud.api.CloudApi;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.api.JadedSyncProvider;
 import net.jadedmc.jadedsync.platform.paper.PaperJadedSync;
 import net.jadedmc.jadedsync.api.integration.IntegrationManager;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayerManager;
@@ -51,7 +52,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 
-public final class JadedSyncBukkitPlugin extends JavaPlugin {
+public final class JadedSyncBukkitPlugin extends JavaPlugin implements JadedSyncProvider {
     private ConfigManager configManager;
     private HookManager hookManager;
     private InstanceMonitor instanceMonitor;
@@ -184,6 +185,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     }
 
     /** Returns the platform-neutral API for integrations running on Paper. */
+    @Override
     public JadedSync getAPI() {
         return api;
     }
