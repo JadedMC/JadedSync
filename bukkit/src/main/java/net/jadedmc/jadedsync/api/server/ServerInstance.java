@@ -59,7 +59,7 @@ public class ServerInstance {
         this.port = document.getInteger("port");
         this.lastHeartbeat = document.getLong("heartbeat");
         this.startTime = document.getLong("startTime");
-        this.tags = document.getList("tags", String.class);
+        this.tags = Set.copyOf(document.getList("tags", String.class));
 
         if((System.currentTimeMillis() - lastHeartbeat > 90000)) {
             // If the server has not responded in 90 seconds, mark it as unresponsive.
@@ -161,7 +161,7 @@ public class ServerInstance {
      * @return Number of open spots.
      */
     public int getOpenSlots() {
-        return getCapacity() - getOnline();
+        return Math.max(0, getCapacity() - getOnline());
     }
 
     /**
@@ -169,7 +169,7 @@ public class ServerInstance {
      * @return Players on the instance.
      */
     public List<UUID> getPlayers() {
-        return this.players;
+        return List.copyOf(this.players);
     }
 
     /**
