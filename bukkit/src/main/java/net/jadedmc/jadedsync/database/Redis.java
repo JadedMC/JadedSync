@@ -94,16 +94,23 @@ public class Redis implements AutoCloseable {
         if (closed || jedisPool == null) {
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                if (!closed) {
+                    try {
+                        publish(channel, message);
+                    }
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warning("Unable to publish Redis message: " + exception.getMessage());
+                    }
+                }
+            });
+        }
+        catch (RuntimeException exception) {
             if (!closed) {
-                try {
-                    publish(channel, message);
-                }
-                catch (RuntimeException exception) {
-                    plugin.getLogger().warning("Unable to publish Redis message: " + exception.getMessage());
-                }
+                plugin.getLogger().warning("Unable to schedule Redis publish: " + exception.getMessage());
             }
-        });
+        }
     }
 
     public void set(String key, String value) {
