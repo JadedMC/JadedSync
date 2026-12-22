@@ -46,6 +46,9 @@ public class IntegrationManager {
         if (integration.getId().isBlank()) {
             throw new IllegalArgumentException("Integration ID must not be blank");
         }
-        this.integrations.put(integration.getId(), integration);
+        final Integration previous = this.integrations.putIfAbsent(integration.getId(), integration);
+        if (previous != null) {
+            throw new IllegalStateException("An integration with ID '" + integration.getId() + "' is already registered");
+        }
     }
 }
