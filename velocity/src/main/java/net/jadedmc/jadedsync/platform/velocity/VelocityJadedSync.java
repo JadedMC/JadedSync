@@ -10,6 +10,10 @@ import net.jadedmc.jadedsync.protocol.RecipientIds;
 import net.jadedmc.jadedsync.integration.IntegrationRegistry;
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
 import net.jadedmc.jadedsync.api.integration.IntegrationDataService;
+import net.jadedmc.jadedsync.api.integration.NetworkIntegration;
+import net.jadedmc.jadedsync.platform.velocity.integration.VelocityIntegration;
+import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import org.bson.Document;
 import redis.clients.jedis.Jedis;
 
@@ -53,6 +57,58 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public MessagingService messaging() { return messaging; }
     @Override public IntegrationService integrations() { return integrations; }
     @Override public IntegrationDataService integrationData() { return integrationData; }
+
+    /** Runs Velocity integration hooks after the new backend session is installed in Redis. */
+    public CompletionStage<Void> onPlayerServerConnected(final Player player, final RegisteredServer server) {
+        return submit(() -> {
+            for (final NetworkIntegration integration : integrations.all()) {
+                if (!(integration instanceof VelocityIntegration velocityIntegration)) continue;
+                try {
+                    velocityIntegration.onPlayerServerConnected(player, server);
+                    final String playerJson = velocityIntegration.collectPlayerData(player);
+                    if (playerJson != null && !playerJson.isBlank()) {
+                        integrationData.setPlayerData(player.getUniqueId(), integration.id(), playerJson)
+                                .exceptionally(failure -> {
+                                    plugin.getLogger().warn("Unable to store player integration data for {}: {}",
+                                            integration.id(), failure.getMessage());
+                                    return false;
+                                });
+                    }
+                    final String serverJson = velocityIntegration.collectServerData(server);
+                    if (serverJson != null && !serverJson.isBlank()) {
+                        integrationData.setServerData(server.getServerInfo().getName(), integration.id(), serverJson)
+                                .exceptionally(failure -> {
+                                    plugin.getLogger().warn("Unable to store backend integration data for {}: {}",
+                                            integration.id(), failure.getMessage());
+                                    return null;
+                                });
+                    }
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Velocity integration {} failed during server connection: {}",
+                            integration.id(), exception.getMessage());
+                }
+            }
+            return null;
+        });
+    }
+
+    /** Runs Velocity integration disconnect hooks on the bounded API worker. */
+    public CompletionStage<Void> onPlayerDisconnect(final Player player) {
+        return submit(() -> {
+            for (final NetworkIntegration integration : integrations.all()) {
+                if (!(integration instanceof VelocityIntegration velocityIntegration)) continue;
+                try {
+                    velocityIntegration.onPlayerDisconnect(player);
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Velocity integration {} failed during disconnect: {}",
+                            integration.id(), exception.getMessage());
+                }
+            }
+            return null;
+        });
+    }
 
     /** Queues integration callbacks away from the Redis subscriber thread. */
     public CompletionStage<Void> dispatchIntegrationMessage(final String integrationId, final String message) {
