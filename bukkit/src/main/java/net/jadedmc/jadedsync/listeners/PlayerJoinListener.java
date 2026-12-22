@@ -36,6 +36,10 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.jetbrains.annotations.NotNull;
 
 public class PlayerJoinListener implements Listener {
+    // Identifies the active asynchronous lookup for each connection session.
+    private final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Object> pendingJoins =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private final JadedSyncBukkitPlugin plugin;
 
     public PlayerJoinListener(@NotNull final JadedSyncBukkitPlugin plugin) {
