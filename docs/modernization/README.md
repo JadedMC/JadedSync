@@ -103,10 +103,10 @@ Supported message types in this implementation:
 
 Still outstanding:
 
-- A formal external protocol schema and test vectors should be added, including UUID-list limits. The shared envelope helpers reject payloads larger than 1 MiB.
+- A formal external protocol schema and test vectors should be added, including UUID-list limits. The shared envelope helpers reject payloads larger than 1 MiB and player-directed messages are limited to 1,000 validated UUID targets.
 - Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
 - The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. Shared dependency versions (notably BSON and BoostedYAML) remain inconsistent and still need normalization.
-- The shared platform-neutral module/API, broader command/integration audit, and automated tests are not yet implemented.
+- The shared platform-neutral module/API and broader command/integration audit are not yet implemented. Protocol unit tests have been added to both platform modules but have not yet been executed.
 - No Maven build or Redis-backed integration test has run. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
 This remains a partial modernization, not a release-ready build. Revalidate every change against the full source tree and both platform APIs before merging.
