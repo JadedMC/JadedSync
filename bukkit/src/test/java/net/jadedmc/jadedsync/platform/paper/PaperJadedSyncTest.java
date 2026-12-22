@@ -116,6 +116,15 @@ class PaperJadedSyncTest {
     }
 
     @Test
+    void serverFindReturnsEmptyWhenPortIsInvalid() {
+        String json = new Document("serverName", "broken").append("address", "127.0.0.1")
+                .append("port", 70_000).append("heartbeat", System.currentTimeMillis()).toJson();
+        when(redis.get("jadedsync:servers:backend:broken")).thenReturn(json);
+
+        assertEquals(Optional.empty(), api.servers().find("broken").toCompletableFuture().join());
+    }
+
+    @Test
     void serverFindMarksExpiredHeartbeatsUnresponsive() {
         when(redis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));
