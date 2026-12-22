@@ -56,6 +56,37 @@ class RedisMessageTest {
     }
 
     @Test
+    void readsValidatedPlayerSessionNotifications() {
+        final var session = RedisMessage.readPlayerSession(new Document("uuid",
+                "00000000-0000-0000-0000-000000000000")
+                .append("token", "opaque-session-token")
+                .append("backend", "survival-1"));
+
+        assertEquals(java.util.UUID.fromString("00000000-0000-0000-0000-000000000000"), session.playerId());
+        assertEquals("opaque-session-token", session.token());
+        assertEquals("survival-1", session.backend());
+    }
+
+    @Test
+    void rejectsInvalidPlayerSessionNotifications() {
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid", "bad")
+                        .append("token", "token").append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid",
+                        "00000000-0000-0000-0000-000000000000")
+                        .append("token", " ").append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid",
+                        "00000000-0000-0000-0000-000000000000")
+                        .append("token", "x".repeat(129)).append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid",
+                        "00000000-0000-0000-0000-000000000000")
+                        .append("token", "token").append("backend", "")));
+    }
+
+    @Test
     void validatesAndBoundsTargetUuidLists() {
         Document valid = new Document("uuids",
                 java.util.List.of("00000000-0000-0000-0000-000000000000"));
