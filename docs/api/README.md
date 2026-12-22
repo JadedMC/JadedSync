@@ -119,9 +119,32 @@ The API is owned by the JadedSync plugin. Do not retain it after that plugin is
 disabled or shut down. Operations submitted during shutdown may fail rather
 than wait indefinitely.
 
+## Legacy Paper API migration
+
+The Paper-only `JadedSyncAPI` facade remains temporarily available, but its
+Redis-backed lookups, cached server discovery, player-count access, and
+network messaging methods are deprecated for removal. Use the shared API
+instead:
+
+| Legacy operation | Shared replacement |
+| --- | --- |
+| `getPlayer(UUID)`, `getPlayer(String)` | `api.players().find(UUID)`, `findByName(String)` |
+| `getPlayers(Collection<UUID>)` | `api.players().findAll(Collection<UUID>)` |
+| `getInstances()` | `api.servers().findAll()` |
+| `getPlayerCount()` | `api.servers().totalOnlinePlayers()` |
+| `sendMessage(...)` | `api.messaging().sendMessage(...)` |
+| `sendToServer(...)`, `summonPlayer(...)` | `api.messaging().connect(...)` |
+| `getRedis()` | No replacement; direct Redis access is unsupported |
+
+The legacy facade's integration registration and lookup helpers remain
+platform-specific extension points because the shared API does not yet expose
+an integration-management service. New cross-platform integrations should
+depend on the common service interfaces rather than Paper implementation
+classes.
+
 ## Migration note
 
-This API is the new supported integration surface for the modernization
-branch. The legacy platform-specific API is not the compatibility contract for
-this interface; integrations should migrate to the shared service interfaces
-and snapshot records.
+The shared `JadedSync` interface is the supported integration surface for the
+modernization branch. Breaking changes to the legacy Paper facade are
+intentional; integrations should migrate to the shared service interfaces and
+immutable snapshot records before that facade is removed.
