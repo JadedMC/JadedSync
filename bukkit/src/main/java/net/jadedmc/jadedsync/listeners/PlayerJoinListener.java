@@ -78,8 +78,11 @@ public class PlayerJoinListener implements Listener {
                 try {
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         if (!plugin.isEnabled() || !player.isOnline()) return;
+                        // A join that began while Redis verification was in flight owns
+                        // the next state transition; do not mutate the previous cache entry.
+                        if (pendingJoins.current(playerId) != null) return;
                         final JadedSyncPlayer localPlayer = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
-                        if (localPlayer != null) {
+                        if (localPlayer != null && localPlayer.toPlayer() == player) {
                             localPlayer.bindSessionToken(sessionToken);
                             localPlayer.syncData();
                         }
