@@ -133,6 +133,11 @@ public class JadedSyncVelocityPlugin {
         playerSessions.register(player.getUniqueId(), player, token);
     }
 
+    /** Returns the latest proxy-issued token, or null when no session is active. */
+    public String getPlayerSessionToken(final java.util.UUID playerId) {
+        return playerSessions.token(playerId);
+    }
+
     /** Removes the token only when this exact proxy player session is still current. */
     public String removePlayerSession(final Player player) {
         return playerSessions.remove(player.getUniqueId(), player);
