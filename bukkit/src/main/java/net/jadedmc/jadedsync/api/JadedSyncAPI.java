@@ -36,7 +36,6 @@ import org.bson.Document;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import redis.clients.jedis.Jedis;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -134,17 +133,24 @@ public class JadedSyncAPI {
 
     public static JadedSyncPlayerMap getPlayers() {
         final JadedSyncPlayerMap players = new JadedSyncPlayerMap();
-
-        try(Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
-            final Set<String> keys = jedis.keys("jadedsync:players:*");
-
-            for(@NotNull final String key : keys) {
-                final String json = jedis.get(key);
-                final JadedSyncPlayer player = new JadedSyncPlayer(plugin, json);
-                players.add(player);
-            }
+        final Redis redis = plugin.getRedis();
+        if (redis == null || !redis.isSet()) {
+            return players;
         }
 
+        // SCAN avoids the server-wide blocking behavior of Redis KEYS.
+        for (@NotNull final String key : redis.keys("jadedsync:players:*")) {
+            final String json = redis.get(key);
+            if (json == null || json.isBlank()) {
+                continue;
+            }
+            try {
+                players.add(new JadedSyncPlayer(plugin, json));
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Skipping invalid cached player record " + key + ": " + exception.getMessage());
+            }
+        }
         return players;
     }
 
