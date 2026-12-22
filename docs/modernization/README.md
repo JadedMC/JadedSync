@@ -105,7 +105,7 @@ Still outstanding:
 
 - A formal external protocol schema and test vectors should be added. Initial JUnit 5 tests cover round trips, malformed/unsupported envelopes, UTF-8 size limits, defensive payload access, and UUID-list validation (maximum 1,000 targets).
 - Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
-- The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. Shared dependency versions (notably BSON and BoostedYAML) remain inconsistent and still need normalization.
+- The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. BoostedYAML versions still differ and need normalization.
 - The shared `common` module now owns the Redis v1 envelope and its JUnit 5 tests; Bukkit and Velocity import that one implementation. The broader platform-neutral public API and command/integration audit remain outstanding. The common-module tests have not yet been executed.
 - No Maven build or Redis-backed integration test has run. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
