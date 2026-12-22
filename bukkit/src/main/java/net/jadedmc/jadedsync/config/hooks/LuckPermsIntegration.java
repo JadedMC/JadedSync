@@ -28,6 +28,7 @@ import net.jadedmc.jadedsync.api.integration.Integration;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import net.luckperms.api.LuckPermsProvider;
+import org.bson.Document;
 import org.jetbrains.annotations.NotNull;
 
 public class LuckPermsIntegration extends Integration {
