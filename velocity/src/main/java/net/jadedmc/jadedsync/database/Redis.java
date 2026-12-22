@@ -62,7 +62,7 @@ public class Redis implements AutoCloseable {
     // Velocity scheduler tasks are asynchronous and may overlap; serialize proxy server mutations here.
     private final ExecutorService serverLifecycleExecutor;
     private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
-    // Accessed only from Velocity scheduler tasks.
+    // Accessed only from serverLifecycleExecutor tasks.
     private final Map<String, ServerInfo> registeredServers = new HashMap<>();
     private volatile JedisPubSub subscription;
     private volatile Thread subscriberThread;
@@ -379,6 +379,10 @@ public class Redis implements AutoCloseable {
                             }
                         }
                     }
+                    catch (RuntimeException exception) {
+                        plugin.getLogger().warn("Unable to apply Redis server lifecycle update for {}: {}",
+                                name, exception.getMessage());
+                    }
                     finally {
                         pendingMessageLimiter.release();
                     }
@@ -488,6 +492,10 @@ public class Redis implements AutoCloseable {
                         registeredServers.put(name, active);
                     }
                 }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warn("Unable to apply backend registration reconciliation: {}",
+                            exception.getMessage());
+                }
                 finally {
                     pendingMessageLimiter.release();
                 }
@@ -496,7 +504,7 @@ public class Redis implements AutoCloseable {
         catch (RuntimeException exception) {
             pendingMessageLimiter.release();
             if (!closed) {
-                plugin.getLogger().warn("Unable to schedule backend registration reconciliation: {}",
+                plugin.getLogger().warn("Unable to queue backend registration reconciliation: {}",
                         exception.getMessage());
             }
         }
