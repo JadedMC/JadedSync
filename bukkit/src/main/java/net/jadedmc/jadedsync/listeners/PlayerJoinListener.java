@@ -62,29 +62,42 @@ public class PlayerJoinListener implements Listener {
         }
 
         JadedSyncAPI.getPlayerAsync(player.getUniqueId()).whenComplete((jadedSyncPlayer, exception) -> {
-           plugin.getServer().getScheduler().runTask(plugin, () -> {
+            // A Redis lookup may finish after the player or plugin has disconnected.
+            if (!plugin.isEnabled()) {
+                return;
+            }
 
-               // Print exception to the console if one is thrown.
-               if(exception != null) {
-                   exception.printStackTrace();
-                   return;
-               }
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (!plugin.isEnabled() || !player.isOnline()) {
+                        return;
+                    }
 
-               // Creates a new player if they do not already exist.
-               if(jadedSyncPlayer == null) {
-                    final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
-                    plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
-                    plugin.getIntegrationManager().getIntegrations().forEach(integration -> integration.onPlayerJoin(newPlayer));
-                    newPlayer.syncData();
-               }
-               // Loads player data if they do already exist.
-               else {
-                   plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
-                   plugin.getIntegrationManager().getIntegrations().forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
-                   jadedSyncPlayer.updateIntegrations();
-                   jadedSyncPlayer.syncData();
-               }
-           });
+                    if (exception != null) {
+                        plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
+                        return;
+                    }
+
+                    // Create a new player if no persisted player data exists.
+                    if (jadedSyncPlayer == null) {
+                        final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
+                        plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
+                        plugin.getIntegrationManager().getIntegrations()
+                                .forEach(integration -> integration.onPlayerJoin(newPlayer));
+                        newPlayer.syncData();
+                    }
+                    else {
+                        plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
+                        plugin.getIntegrationManager().getIntegrations()
+                                .forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
+                        jadedSyncPlayer.updateIntegrations();
+                        jadedSyncPlayer.syncData();
+                    }
+                });
+            }
+            catch (IllegalStateException exceptionDuringShutdown) {
+                plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
+            }
         });
     }
 }
