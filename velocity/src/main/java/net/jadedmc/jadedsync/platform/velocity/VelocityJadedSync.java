@@ -60,19 +60,22 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
 
     /** Runs Velocity integration hooks after the new backend session is installed in Redis. */
     public CompletionStage<Void> onPlayerServerConnected(final Player player, final RegisteredServer server) {
+        // Capture this event's token before queuing work. If the player transfers again
+        // while the callback waits, the Lua write rejects this stale token.
+        final String sessionToken = plugin.getPlayerSessionToken(player.getUniqueId());
         return submit(() -> {
             for (final NetworkIntegration integration : integrations.all()) {
                 if (!(integration instanceof VelocityIntegration velocityIntegration)) continue;
                 try {
                     velocityIntegration.onPlayerServerConnected(player, server);
                     final String playerJson = velocityIntegration.collectPlayerData(player);
-                    if (playerJson != null && !playerJson.isBlank()) {
-                        integrationData.setPlayerData(player.getUniqueId(), integration.id(), playerJson)
-                                .exceptionally(failure -> {
-                                    plugin.getLogger().warn("Unable to store player integration data for {}: {}",
-                                            integration.id(), failure.getMessage());
-                                    return false;
-                                });
+                    if (playerJson != null && !playerJson.isBlank() && sessionToken != null) {
+                        final boolean stored = plugin.getRedis().setPlayerIntegrationDataIfSession(
+                                player.getUniqueId(), sessionToken, integration.id(), validateJsonObject(playerJson));
+                        if (!stored) {
+                            plugin.getLogger().debug("Skipped stale player integration data from {} for {}",
+                                    integration.id(), player.getUniqueId());
+                        }
                     }
                     final String serverJson = velocityIntegration.collectServerData(server);
                     if (serverJson != null && !serverJson.isBlank()) {
