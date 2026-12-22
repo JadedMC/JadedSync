@@ -27,7 +27,7 @@ public class PlayerJoinListener implements Listener {
 
     /** Invalidates an in-flight lookup when a player disconnects. */
     public void invalidatePendingJoin(@NotNull final UUID playerId) {
-        pendingJoins.remove(playerId);
+        pendingJoins.invalidate(playerId);
     }
 
     @EventHandler
