@@ -41,10 +41,11 @@ import java.util.concurrent.TimeUnit;
 public class Redis implements AutoCloseable {
     private static final String INSTALL_SESSION_SCRIPT =
             "redis.call('SET', KEYS[1], ARGV[1]); " +
-            "redis.call('PUBLISH', KEYS[2], ARGV[2]); return 1";
+            "redis.call('SET', KEYS[2], ARGV[2]); " +
+            "redis.call('PUBLISH', KEYS[3], ARGV[3]); return 1";
     private static final String DELETE_SESSION_SCRIPT =
             "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
-            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); return 1 " +
+            "redis.call('DEL', KEYS[1]); redis.call('DEL', KEYS[2]); redis.call('DEL', KEYS[3]); return 1 " +
             "else return 0 end";
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
@@ -119,6 +120,7 @@ public class Redis implements AutoCloseable {
                                           final String backend) {
         if (closed) return;
         final String sessionKey = "jadedsync:sessions:" + playerId;
+        final String backendKey = "jadedsync:session-backends:" + playerId;
         final String notification = RedisMessage.encode("player.session",
                 new org.bson.Document("uuid", playerId.toString())
                         .append("token", token).append("backend", backend));
@@ -127,8 +129,8 @@ public class Redis implements AutoCloseable {
                 if (closed) return;
                 try (Jedis jedis = jedisPool.getResource()) {
                     jedis.eval(INSTALL_SESSION_SCRIPT,
-                            java.util.List.of(sessionKey, "jadedsync"),
-                            java.util.List.of(token, notification));
+                            java.util.List.of(sessionKey, backendKey, "jadedsync"),
+                            java.util.List.of(token, backend, notification));
                 }
                 catch (RuntimeException exception) {
                     plugin.getLogger().warn("Unable to install player session for {}: {}",
@@ -151,6 +153,7 @@ public class Redis implements AutoCloseable {
                 try (Jedis jedis = jedisPool.getResource()) {
                     jedis.eval(DELETE_SESSION_SCRIPT,
                             java.util.List.of("jadedsync:sessions:" + playerId,
+                                    "jadedsync:session-backends:" + playerId,
                                     "jadedsync:players:" + playerId),
                             java.util.List.of(token));
                 }
