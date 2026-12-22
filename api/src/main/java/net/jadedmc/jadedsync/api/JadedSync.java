@@ -3,6 +3,8 @@
  */
 package net.jadedmc.jadedsync.api;
 
+import net.jadedmc.jadedsync.api.integration.IntegrationService;
+
 /** Platform-neutral entry point for the JadedSync API. */
 public interface JadedSync {
     /** Returns the network player lookup service. */
