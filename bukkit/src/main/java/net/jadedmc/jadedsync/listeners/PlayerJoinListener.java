@@ -68,13 +68,13 @@ public class PlayerJoinListener implements Listener {
         final UUID playerId = player.getUniqueId();
         try {
             CompletableFuture.supplyAsync(() -> {
-                String token = suppliedToken;
-                if (token == null) {
-                    token = plugin.getRedis().get("jadedsync:sessions:" + playerId);
-                    final String backend = plugin.getRedis().get("jadedsync:session-backends:" + playerId);
-                    final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
-                    if (token == null || token.isBlank() || !currentBackend.equals(backend)) return null;
-                }
+                // Pub/Sub notifications may be delayed or reordered. Always confirm the
+                // supplied token against Redis before loading or binding player state.
+                final String token = plugin.getRedis().get("jadedsync:sessions:" + playerId);
+                final String backend = plugin.getRedis().get("jadedsync:session-backends:" + playerId);
+                final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
+                if (token == null || token.isBlank() || !currentBackend.equals(backend)
+                        || (suppliedToken != null && !suppliedToken.equals(token))) return null;
                 return new LoadedPlayer(JadedSyncAPI.getPlayer(playerId), token);
             }, plugin.getAsyncExecutor()).whenComplete((loadedPlayer, exception) -> {
                 if (!plugin.isEnabled()) {
