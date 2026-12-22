@@ -24,10 +24,6 @@ import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import org.jetbrains.annotations.NotNull;
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.params.ScanParams;
-import redis.clients.jedis.resps.ScanResult;
-
 import org.bukkit.scheduler.BukkitTask;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class InstanceMonitor implements AutoCloseable {
     private static final String INSTANCE_KEY_PATTERN = "jadedsync:servers:backend:*";
+    private static final int INSTANCE_READ_BATCH_SIZE = 256;
 
     private final JadedSyncBukkitPlugin plugin;
     private final CurrentInstance currentInstance;
@@ -132,20 +129,22 @@ public class InstanceMonitor implements AutoCloseable {
             return List.of();
         }
 
+        // Discover keys with SCAN, then fetch values in bounded MGET batches rather
+        // than issuing one Redis GET round trip for every registered backend.
+        final List<String> keys = new ArrayList<>(plugin.getRedis().keys(INSTANCE_KEY_PATTERN));
         final Collection<ServerInstance> instances = new HashSet<>();
-        try (Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
-            String cursor = ScanParams.SCAN_POINTER_START;
-            final ScanParams params = new ScanParams().match(INSTANCE_KEY_PATTERN).count(100);
-            do {
-                final ScanResult<String> result = jedis.scan(cursor, params);
-                cursor = result.getCursor();
-                for (final String key : result.getResult()) {
-                    final String json = jedis.get(key);
-                    if (json != null) {
-                        instances.add(new ServerInstance(json));
-                    }
+        for (int offset = 0; offset < keys.size(); offset += INSTANCE_READ_BATCH_SIZE) {
+            final List<String> batch = keys.subList(offset,
+                    Math.min(offset + INSTANCE_READ_BATCH_SIZE, keys.size()));
+            for (final Map.Entry<String, String> entry : plugin.getRedis().getMany(batch).entrySet()) {
+                try {
+                    instances.add(new ServerInstance(entry.getValue()));
                 }
-            } while (!ScanParams.SCAN_POINTER_START.equals(cursor));
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Ignoring invalid server metadata at Redis key "
+                            + entry.getKey() + ": " + exception.getMessage());
+                }
+            }
         }
         return instances;
     }
