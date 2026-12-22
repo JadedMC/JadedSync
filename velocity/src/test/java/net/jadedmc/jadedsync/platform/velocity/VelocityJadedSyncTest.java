@@ -137,6 +137,32 @@ class VelocityJadedSyncTest {
     }
 
     @Test
+    void closeDrainsOperationsAcceptedBeforeShutdown() throws Exception {
+        java.util.concurrent.CountDownLatch workersEntered = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch releaseWorkers = new java.util.concurrent.CountDownLatch(1);
+        when(jedis.get(anyString())).thenAnswer(invocation -> {
+            workersEntered.countDown();
+            assertTrue(releaseWorkers.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            return null;
+        });
+
+        var first = api.players().find(UUID.randomUUID()).toCompletableFuture();
+        var second = api.players().find(UUID.randomUUID()).toCompletableFuture();
+        assertTrue(workersEntered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+        var queued = api.players().find(UUID.randomUUID()).toCompletableFuture();
+        Thread closer = new Thread(api::close, "JadedSync-API-Test-Close");
+        closer.start();
+        releaseWorkers.countDown();
+
+        closer.join(5_000L);
+        assertFalse(closer.isAlive(), "API close should finish after accepted work drains");
+        assertEquals(Optional.empty(), first.join());
+        assertEquals(Optional.empty(), second.join());
+        assertEquals(Optional.empty(), queued.join());
+    }
+
+    @Test
     void apiRejectsOperationsAfterShutdown() {
         api.close();
 

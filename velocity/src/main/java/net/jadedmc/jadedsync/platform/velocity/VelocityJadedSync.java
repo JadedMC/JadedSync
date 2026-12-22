@@ -45,10 +45,9 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         final CompletableFuture<T> result = new CompletableFuture<>();
         try {
             executor.execute(() -> {
-                if (closed.get()) {
-                    result.completeExceptionally(new IllegalStateException("JadedSync API is closed"));
-                    return;
-                }
+                // Work accepted before close() shuts down the executor is allowed to drain.
+                // shutdown() rejects later submissions; cancelling queued tasks here would
+                // contradict the graceful-shutdown contract and lose already accepted calls.
                 try {
                     result.complete(operation.get());
                 }
