@@ -160,8 +160,11 @@ public final class PaperJadedSync implements JadedSync {
             });
             final List<UUID> onlinePlayers = org.bukkit.Bukkit.getOnlinePlayers().stream()
                     .map(org.bukkit.entity.Player::getUniqueId).toList();
+            final int capacity = current.getCapacity();
+            final int online = onlinePlayers.size();
+            final String status = capacity > 0 && online >= capacity ? "FULL" : current.getStatus().name();
             return Optional.of(new ServerSnapshot(current.getName(), current.getAddress(), current.getPort(),
-                    current.getStatus().name(), current.getCapacity(), current.getOnline(), current.getStartTime(),
+                    status, capacity, online, current.getStartTime(),
                     System.currentTimeMillis(), current.getVersion(), onlinePlayers,
                     List.copyOf(current.getTags()), integrations));
         }
