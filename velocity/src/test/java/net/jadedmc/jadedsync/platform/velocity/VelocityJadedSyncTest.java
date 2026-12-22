@@ -94,6 +94,24 @@ class VelocityJadedSyncTest {
     }
 
     @Test
+    void serverFindReturnsEmptyWhenRequiredFieldsAreMissing() {
+        String json = new Document("address", "127.0.0.1").append("port", 25565)
+                .append("heartbeat", System.currentTimeMillis()).toJson();
+        when(jedis.get("jadedsync:servers:backend:incomplete")).thenReturn(json);
+
+        assertEquals(Optional.empty(), api.servers().find("incomplete").toCompletableFuture().join());
+    }
+
+    @Test
+    void serverFindReturnsEmptyWhenPortIsInvalid() {
+        String json = new Document("serverName", "broken").append("address", "127.0.0.1")
+                .append("port", 70_000).append("heartbeat", System.currentTimeMillis()).toJson();
+        when(jedis.get("jadedsync:servers:backend:broken")).thenReturn(json);
+
+        assertEquals(Optional.empty(), api.servers().find("broken").toCompletableFuture().join());
+    }
+
+    @Test
     void serverFindMarksExpiredHeartbeatsUnresponsive() {
         when(jedis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));
