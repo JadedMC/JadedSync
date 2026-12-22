@@ -45,9 +45,7 @@ import java.util.concurrent.TimeUnit;
  * Manages the connection process to Redis.
  */
 public class Redis implements AutoCloseable {
-    private static final String SET_PLAYER_IF_SESSION_SCRIPT =
-            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
-            "redis.call('SET', KEYS[2], ARGV[2]); return 1 else return 0 end";
+    private static final String SET_PLAYER_IF_SESSION_SCRIPT = SessionScripts.SET_PLAYER_IF_ACTIVE;
     private final JadedSyncBukkitPlugin plugin;
     private final JedisPool jedisPool;
     private volatile JedisPubSub subscription;
