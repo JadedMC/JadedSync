@@ -85,11 +85,7 @@ public final class RedisMessage {
             if (!(value instanceof String uuid)) {
                 throw new IllegalArgumentException("Target UUIDs must be strings");
             }
-            try {
-                uuids.add(UUID.fromString(uuid));
-            } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException("Message contains an invalid target UUID", exception);
-            }
+            uuids.add(parseCanonicalUuid(uuid, "Target UUID"));
         }
         return List.copyOf(uuids);
     }
@@ -105,13 +101,7 @@ public final class RedisMessage {
         final String rawUuid = payload.getString("uuid");
         final String token = payload.getString("token");
         final String backend = payload.getString("backend");
-        final UUID playerId;
-        try {
-            playerId = UUID.fromString(Objects.requireNonNull(rawUuid, "Session UUID is missing"));
-        }
-        catch (RuntimeException exception) {
-            throw new IllegalArgumentException("Session requires a valid player UUID", exception);
-        }
+        final UUID playerId = parseCanonicalUuid(rawUuid, "Session UUID");
         if (token == null || token.isBlank() || token.length() > 128
                 || token.chars().anyMatch(Character::isWhitespace)) {
             throw new IllegalArgumentException("Session token must be non-blank, whitespace-free, and at most 128 characters");
@@ -132,6 +122,19 @@ public final class RedisMessage {
             if (backend == null || backend.isBlank() || backend.length() > 128) {
                 throw new IllegalArgumentException("Invalid session backend");
             }
+        }
+    }
+
+    private static UUID parseCanonicalUuid(final String rawUuid, final String fieldName) {
+        try {
+            final UUID parsed = UUID.fromString(Objects.requireNonNull(rawUuid, fieldName + " is missing"));
+            if (!parsed.toString().equalsIgnoreCase(rawUuid)) {
+                throw new IllegalArgumentException(fieldName + " must use the canonical hyphenated UUID format");
+            }
+            return parsed;
+        }
+        catch (RuntimeException exception) {
+            throw new IllegalArgumentException(fieldName + " must be a valid canonical UUID", exception);
         }
     }
 

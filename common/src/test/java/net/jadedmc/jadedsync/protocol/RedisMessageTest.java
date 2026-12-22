@@ -73,6 +73,9 @@ class RedisMessageTest {
                 () -> RedisMessage.readPlayerSession(new Document("uuid", "bad")
                         .append("token", "token").append("backend", "survival")));
         assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid", "1-1-1-1-1")
+                        .append("token", "token").append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
                 () -> RedisMessage.readPlayerSession(new Document("uuid",
                         "00000000-0000-0000-0000-000000000000")
                         .append("token", " ").append("backend", "survival")));
@@ -93,6 +96,8 @@ class RedisMessageTest {
         assertEquals(1, RedisMessage.readTargetUuids(valid).size());
         assertThrows(IllegalArgumentException.class,
                 () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of("not-a-uuid"))));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of("1-1-1-1-1"))));
         assertThrows(IllegalArgumentException.class,
                 () -> RedisMessage.readTargetUuids(new Document("uuids", java.util.List.of(42))));
         assertThrows(IllegalArgumentException.class,

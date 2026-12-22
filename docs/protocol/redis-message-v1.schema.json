@@ -121,6 +121,8 @@
       "items": { "type": "string", "format": "uuid" }
     },
     "serverLifecycle": {
+      "type": "object",
+      "required": ["payload"],
       "properties": {
         "payload": {
           "type": "object",

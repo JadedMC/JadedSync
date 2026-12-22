@@ -45,8 +45,8 @@ The `player.session` message is part of the internal cross-platform protocol. Ex
 ## Validation and compatibility
 
 - Reject malformed JSON, blank messages, non-object payloads, missing envelope fields, non-integral or unsupported versions, blank types, and messages larger than 1 MiB.
-- Reject unknown message types rather than assuming their payload semantics. Current platform subscribers log and ignore unknown types.
-- Target UUID arrays must contain 1–1,000 strings parseable as UUIDs. The entire array is validated before platform work begins.
+- Schema-based validators should reject unknown message types rather than assuming their payload semantics. The current runtime decoder accepts an otherwise valid envelope with an unknown type; platform subscribers log and ignore it.
+- Target UUID arrays must contain 1–1,000 canonical hyphenated UUID strings (case-insensitive hex). The entire array is validated before platform work begins. Session UUIDs follow the same rule.
 - The session payload validates the UUID, token, and backend fields before it is dispatched.
 - Type-specific required fields are validated by the consuming platform. The schema describes the currently supported payload contract; the decoder itself validates the common envelope and the shared UUID/session helpers.
 - Redis Pub/Sub is transient and has no message history or consumer acknowledgement. A successful Redis `PUBLISH` confirms that Redis accepted the command and returns the number of currently subscribed clients; it does **not** confirm that any backend processed the message. Offline/disconnected subscribers miss publications.
