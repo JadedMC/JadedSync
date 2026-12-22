@@ -98,12 +98,13 @@ Supported message types in this implementation:
 | `instance.status` | `name`, `status` | Target Bukkit backend |
 | `integration.message` | `integration`, `message` | Bukkit integration |
 | `server.register` / `server.unregister` | `name`, `address`, `port` | Velocity |
+| `player.session` | `uuid`, `token`, `backend` | Paper (internal session fencing) |
 
 **Breaking migration:** old space-delimited messages (for example, `message <uuid> <text>`, `connect <uuid> <server>`, `proxy register <name>`, and `integration <id> <text>`) are no longer accepted. Any external plugin or service publishing directly to the `jadedsync` channel must emit the v1 JSON envelope. The public `Integration.publish` and `JadedSyncAPI` message/transfer methods now emit v1 automatically.
 
 Still outstanding:
 
-- A formal external protocol schema and test vectors should be added. Initial JUnit 5 tests cover round trips, malformed/unsupported envelopes, UTF-8 size limits, defensive payload access, and UUID-list validation (maximum 1,000 targets).
+- The external protocol contract is now documented in `docs/protocol/README.md`, with a JSON Schema and shared v1 fixtures for all seven message types. A JUnit fixture test decodes and round-trips every documented message; protocol unit tests also cover malformed/unsupported envelopes, UTF-8 size limits, defensive payload access, session validation, and UUID-list validation (maximum 1,000 targets).
 - Redis connection establishment and socket reads now have a finite 2-second timeout on both platform pools. These are currently fixed defaults; exposing validated configuration and operational metrics remains future work.
 - The Paper/Bukkit compiler release is aligned to Java 25 and Velocity retains Java 21. Both platform modules use BoostedYAML 1.3.7 from one parent-POM property.
 - The shared `common` module owns the Redis v1 envelope and its JUnit 5 tests; Bukkit and Velocity import that one implementation. The public API audit has begun: player discovery now uses the Redis SCAN wrapper, malformed cached player records are skipped, and player serialization preserves the server recorded on the player object. The Bukkit command audit found asynchronous Redis lookups sending chat replies directly from worker threads; command replies now marshal onto the server thread and guard against plugin shutdown/player disconnect. The integration registry now uses a concurrent map, returns immutable snapshots, rejects duplicate IDs, and validates integration IDs at construction. Integration Pub/Sub publication is asynchronous. Bukkit asynchronous API lookups now use a plugin-owned bounded executor that is shut down before Redis; player integration state uses a concurrent map, persisted player server metadata is refreshed when the player joins a backend, and the LuckPerms integration now safely handles an unloaded user and serializes JSON through BSON.
