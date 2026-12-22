@@ -45,6 +45,9 @@ import java.util.concurrent.TimeUnit;
  * Manages the connection process to Redis.
  */
 public class Redis implements AutoCloseable {
+    private static final String SET_PLAYER_IF_SESSION_SCRIPT =
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then " +
+            "redis.call('SET', KEYS[2], ARGV[2]); return 1 else return 0 end";
     private final JadedSyncBukkitPlugin plugin;
     private final JedisPool jedisPool;
     private volatile JedisPubSub subscription;
@@ -110,6 +113,21 @@ public class Redis implements AutoCloseable {
             if (!closed) {
                 plugin.getLogger().warning("Unable to queue Redis publish: " + exception.getMessage());
             }
+        }
+    }
+
+    /**
+     * Atomically writes a player snapshot only while its proxy-issued session token is current.
+     * Returns false when the player has already moved to another backend or disconnected.
+     */
+    public boolean setPlayerDataIfSession(@NotNull final UUID playerId, @NotNull final String token,
+                                          @NotNull final String json) {
+        if (jedisPool == null || closed || token.isBlank()) return false;
+        try (Jedis jedis = jedisPool.getResource()) {
+            final Object result = jedis.eval(SET_PLAYER_IF_SESSION_SCRIPT,
+                    List.of("jadedsync:sessions:" + playerId, "jadedsync:players:" + playerId),
+                    List.of(token, json));
+            return Long.valueOf(1L).equals(result);
         }
     }
 
