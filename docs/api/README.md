@@ -258,9 +258,9 @@ immutable snapshot records before that facade is removed.
 Both Paper and Velocity expose the same integration registry:
 
 ```java
-import net.jadedmc.jadedsync.api.integration.Integration;
+import net.jadedmc.jadedsync.api.integration.NetworkIntegration;
 
-Integration integration = new Integration() {
+NetworkIntegration integration = new NetworkIntegration() {
     @Override
     public String id() {
         return "example";
