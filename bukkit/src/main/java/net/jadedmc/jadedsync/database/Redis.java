@@ -295,6 +295,9 @@ public class Redis implements AutoCloseable {
                         localPlayer.bindSessionToken(session.token());
                         localPlayer.syncData();
                     }
+                    else {
+                        plugin.getPlayerJoinListener().onSessionAvailable(player, session.token());
+                    }
                 }
                 case "player.connect" -> {
                     final List<UUID> uuids = RedisMessage.readTargetUuids(payload);
