@@ -86,6 +86,14 @@ class VelocityJadedSyncTest {
     }
 
     @Test
+    void serverFindReturnsEmptyForMalformedRecords() {
+        when(jedis.get("jadedsync:servers:backend:broken")).thenReturn("{not-json");
+
+        assertEquals(Optional.empty(), api.servers().find("broken").toCompletableFuture().join());
+        verify(jedis).close();
+    }
+
+    @Test
     void serverFindMarksExpiredHeartbeatsUnresponsive() {
         when(jedis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));

@@ -189,9 +189,17 @@ public final class PaperJadedSync implements JadedSync {
         public CompletionStage<Optional<ServerSnapshot>> find(final String name) {
             if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("name must not be blank"));
-            return submit(() -> Optional.ofNullable(redis().get(SERVER_PREFIX + name.trim()))
-                    .filter(value -> !value.isBlank())
-                    .map(value -> snapshot(new ServerInstance(value))));
+            return submit(() -> {
+                final String value = redis().get(SERVER_PREFIX + name.trim());
+                if (value == null || value.isBlank()) return Optional.empty();
+                try {
+                    return Optional.of(snapshot(new ServerInstance(value)));
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
+                    return Optional.empty();
+                }
+            });
         }
 
         @Override

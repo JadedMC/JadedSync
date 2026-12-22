@@ -65,8 +65,10 @@ cached network-wide count; on Velocity it returns the live number of players
 connected to that proxy. These platform-specific sources are intentional: a
 Paper backend has the network monitor, while a proxy has the authoritative
 live view of its connected players. Server discovery and player counts are
-best-effort snapshots and may change immediately after they are read. The
-status string uses `ONLINE`, `FULL`, `UNRESPONSIVE`, `CLOSED`, or
+best-effort snapshots and may change immediately after they are read.
+`find()` returns `Optional.empty()` for a missing or malformed server record;
+`findAll()` skips malformed records. Redis and executor failures still complete
+the returned stage exceptionally. The status string uses `ONLINE`, `FULL`, `UNRESPONSIVE`, `CLOSED`, or
 `MAINTENANCE` for known backend states; `UNKNOWN` represents an absent or
 unrecognized status. Paper's live `current()` snapshot reports `FULL` when
 the backend has reached its configured positive capacity. `findAll()` has no

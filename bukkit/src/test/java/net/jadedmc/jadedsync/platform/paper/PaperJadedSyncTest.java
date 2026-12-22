@@ -100,6 +100,13 @@ class PaperJadedSyncTest {
     }
 
     @Test
+    void serverFindReturnsEmptyForMalformedRecords() {
+        when(redis.get("jadedsync:servers:backend:broken")).thenReturn("{not-json");
+
+        assertEquals(Optional.empty(), api.servers().find("broken").toCompletableFuture().join());
+    }
+
+    @Test
     void serverFindMarksExpiredHeartbeatsUnresponsive() {
         when(redis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));

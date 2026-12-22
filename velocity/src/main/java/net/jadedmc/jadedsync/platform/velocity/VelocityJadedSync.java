@@ -225,8 +225,16 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         @Override public CompletionStage<Optional<ServerSnapshot>> find(final String name) {
             if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("name must not be blank"));
-            return submit(() -> withRedis(jedis -> Optional.ofNullable(jedis.get(SERVER_PREFIX + name.trim()))
-                    .filter(json -> !json.isBlank()).map(VelocityJadedSync.this::serverSnapshot)));
+            return submit(() -> withRedis(jedis -> {
+                final String json = jedis.get(SERVER_PREFIX + name.trim());
+                if (json == null || json.isBlank()) return Optional.empty();
+                try {
+                    return Optional.of(serverSnapshot(json));
+                }
+                catch (RuntimeException ignored) {
+                    return Optional.empty();
+                }
+            }));
         }
 
         @Override public CompletionStage<List<ServerSnapshot>> findAll() {
