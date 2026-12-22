@@ -6,6 +6,7 @@ package net.jadedmc.jadedsync.platform.paper;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.PlayerSnapshot;
 import net.jadedmc.jadedsync.api.ServerSnapshot;
+import net.jadedmc.jadedsync.api.ServerStatus;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
@@ -94,7 +95,7 @@ class PaperJadedSyncTest {
                 .thenReturn(serverJson("MAINTENANCE", 10, 10, System.currentTimeMillis()));
         ServerSnapshot snapshot = api.servers().find("lobby").toCompletableFuture().join().orElseThrow();
         assertEquals("lobby", snapshot.name());
-        assertEquals("FULL", snapshot.status());
+        assertEquals(ServerStatus.FULL, snapshot.status());
         assertEquals(10, snapshot.capacity());
         assertEquals(10, snapshot.onlinePlayers());
     }
@@ -129,7 +130,7 @@ class PaperJadedSyncTest {
         when(redis.get("jadedsync:servers:backend:stale"))
                 .thenReturn(serverJson("ONLINE", 0, 100, System.currentTimeMillis() - 91_000L));
         ServerSnapshot snapshot = api.servers().find("stale").toCompletableFuture().join().orElseThrow();
-        assertEquals("UNRESPONSIVE", snapshot.status());
+        assertEquals(ServerStatus.UNRESPONSIVE, snapshot.status());
     }
 
     @Test
