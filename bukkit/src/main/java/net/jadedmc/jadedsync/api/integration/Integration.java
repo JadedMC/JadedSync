@@ -59,14 +59,16 @@ public abstract class Integration {
     }
 
     /**
-     * Updates the data being stored by the JadedSyncPlayer.
+     * Updates the data being stored by the JadedSyncPlayer. Invoked on the Paper
+     * primary thread; implementations may safely access Bukkit APIs.
      * @param player Player to update the data of.
      * @return Updated data in JSON.
      */
     public abstract String getPlayerIntegration(@NotNull final JadedSyncPlayer player);
 
     /**
-     * Updates the data being stored by the ServerInstance.
+     * Updates the data being stored by the ServerInstance. Invoked on the Paper
+     * primary thread; implementations may safely access Bukkit APIs.
      * @param serverInstance Server to update the data of.
      * @return Updated data in JSON.
      */
@@ -74,12 +76,13 @@ public abstract class Integration {
 
     /**
      * Called when the integration receives a message from Redis pub/sub.
+     * Invoked on the Paper primary thread, not the Redis subscriber thread.
      * @param message Message being received.
      */
     public void onMessageReceive(@NotNull final String message) {}
 
     /**
-     * Runs when a player joins the server.
+     * Runs when a player joins the server. Invoked on the Paper primary thread.
      * @param player JadedSyncPlayer of the player who joined.
      */
     public void onPlayerJoin(@NotNull final JadedSyncPlayer player) {}
