@@ -31,6 +31,8 @@ import net.jadedmc.jadedsync.api.player.JadedSyncPlayerMap;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import net.jadedmc.jadedsync.api.server.ServerInstance;
 import net.jadedmc.jadedsync.database.Redis;
+import net.jadedmc.jadedsync.database.RedisMessage;
+import org.bson.Document;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -205,7 +207,16 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     public static void sendMessage(@NotNull final String uuid, @NotNull final String message) {
-        plugin.getRedis().publishAsync("jadedsync", "message " + uuid + " " + message);
+        final List<String> uuids = Arrays.stream(uuid.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .peek(UUID::fromString)
+                .toList();
+        if (uuids.isEmpty()) {
+            return;
+        }
+        plugin.getRedis().publishAsync("jadedsync",
+                RedisMessage.encode("player.message", new Document("uuids", uuids).append("message", message)));
     }
 
     /**
@@ -241,10 +252,10 @@ public class JadedSyncAPI {
      * @param message Chat message to be sent. Supports MiniMessage and Legacy.
      */
     public static void sendMessage(@NotNull final Collection<UUID> uuids, @NotNull final String message) {
-        final StringBuilder builder = new StringBuilder();
-        uuids.forEach(uuid -> builder.append(uuid.toString()).append(','));
-
-        sendMessage(builder.substring(0, builder.length() - 1), message);
+        if (uuids.isEmpty()) {
+            return;
+        }
+        sendMessage(String.join(",", uuids.stream().map(UUID::toString).toList()), message);
     }
 
     /**
@@ -253,7 +264,16 @@ public class JadedSyncAPI {
      * @param serverName Name of the server to change to.
      */
     public static void sendToServer(@NotNull final String uuid, @NotNull final String serverName) {
-        plugin.getRedis().publishAsync("jadedsync", "connect " + uuid + " " + serverName);
+        final List<String> uuids = Arrays.stream(uuid.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .peek(UUID::fromString)
+                .toList();
+        if (uuids.isEmpty() || serverName.isBlank()) {
+            return;
+        }
+        plugin.getRedis().publishAsync("jadedsync",
+                RedisMessage.encode("player.connect", new Document("uuids", uuids).append("server", serverName)));
     }
 
     /**
