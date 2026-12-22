@@ -23,8 +23,8 @@ package net.jadedmc.jadedsync.api.server;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import org.jetbrains.annotations.NotNull;
 import redis.clients.jedis.Jedis;
-import redis.clients.jedis.ScanParams;
-import redis.clients.jedis.ScanResult;
+import redis.clients.jedis.params.ScanParams;
+import redis.clients.jedis.resps.ScanResult;
 
 import org.bukkit.scheduler.BukkitTask;
 import java.util.*;
