@@ -87,11 +87,16 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     private ServerSnapshot serverSnapshot(final String json) {
         final Document document = Document.parse(json);
         final List<UUID> playerIds = new ArrayList<>();
-        final List<String> storedPlayers = document.getList("players", String.class);
-        if (storedPlayers != null) for (String id : storedPlayers) {
-            try { playerIds.add(UUID.fromString(id)); } catch (IllegalArgumentException ignored) { }
+        final List<?> storedPlayers = document.getList("players", Object.class);
+        if (storedPlayers != null) for (Object value : storedPlayers) {
+            if (!(value instanceof String id)) continue;
+            try { playerIds.add(UUID.fromString(id)); } catch (RuntimeException ignored) { }
         }
-        final List<String> tags = Optional.ofNullable(document.getList("tags", String.class)).orElse(List.of());
+        final List<String> tags = new ArrayList<>();
+        final List<?> storedTags = document.getList("tags", Object.class);
+        if (storedTags != null) for (Object value : storedTags) {
+            if (value instanceof String tag && !tag.isBlank()) tags.add(tag);
+        }
         final int capacity = document.getInteger("capacity", 0);
         final int online = document.getInteger("online", 0);
         final long heartbeat = Optional.ofNullable(document.getLong("heartbeat")).orElse(0L);
