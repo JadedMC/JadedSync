@@ -3,11 +3,9 @@
  */
 package net.jadedmc.jadedsync.platform.velocity;
 
-import com.velocitypowered.api.proxy.Player;
-import com.velocitypowered.api.proxy.server.RegisteredServer;
-import net.kyori.adventure.text.Component;
 import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
 import net.jadedmc.jadedsync.api.*;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import redis.clients.jedis.Jedis;
 
@@ -51,7 +49,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                     return;
                 }
                 try { result.complete(operation.get()); }
-                catch (Throwable throwable) { result.completeExceptionally(throwable); }
+                catch (RuntimeException exception) { result.completeExceptionally(exception); }
             });
         }
         catch (RejectedExecutionException exception) {
@@ -147,8 +145,10 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     }
 
     private final class Servers implements ServerService {
+        /**
+         * A proxy has no single current backend, so this platform-specific value is empty.
+         */
         @Override public Optional<ServerSnapshot> current() {
-            final Player player = null;
             return Optional.empty();
         }
 
@@ -184,9 +184,13 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         @Override public CompletionStage<Void> sendMessage(final Collection<UUID> recipients, final String message) {
             final List<UUID> ids = List.copyOf(Objects.requireNonNull(recipients, "recipients"));
             Objects.requireNonNull(message, "message");
+            if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " recipients are supported"));
             return submit(() -> {
-                ids.forEach(id -> plugin.getProxyServer().getPlayer(id)
-                        .ifPresent(player -> player.sendMessage(Component.text(message))));
+                final String payload = RedisMessage.encode("player.message",
+                        new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message));
+                plugin.getRedis().publish("jadedsync", payload);
                 return null;
             });
         }
@@ -195,11 +199,14 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
             final List<UUID> ids = List.copyOf(Objects.requireNonNull(players, "players"));
             if (serverName == null || serverName.isBlank()) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("serverName must not be blank"));
+            if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " players are supported"));
             return submit(() -> {
-                final RegisteredServer server = plugin.getProxyServer().getServer(serverName.trim())
-                        .orElseThrow(() -> new IllegalArgumentException("Unknown server: " + serverName));
-                ids.forEach(id -> plugin.getProxyServer().getPlayer(id)
-                        .ifPresent(player -> player.createConnectionRequest(server).connect()));
+                final String payload = RedisMessage.encode("player.connect",
+                        new Document("uuids", ids.stream().map(UUID::toString).toList())
+                                .append("server", serverName.trim()));
+                plugin.getRedis().publish("jadedsync", payload);
                 return null;
             });
         }
