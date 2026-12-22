@@ -296,7 +296,9 @@ public class Redis implements AutoCloseable {
                         localPlayer.syncData();
                     }
                     else {
-                        plugin.getPlayerJoinListener().onSessionAvailable(player, session.token());
+                        final net.jadedmc.jadedsync.listeners.PlayerJoinListener joinListener =
+                                plugin.getPlayerJoinListener();
+                        if (joinListener != null) joinListener.onSessionAvailable(player, session.token());
                     }
                 }
                 case "player.connect" -> {
