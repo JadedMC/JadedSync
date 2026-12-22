@@ -20,6 +20,7 @@ package net.jadedmc.jadedsync.database;
 
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.SessionScripts;
+import net.jadedmc.jadedsync.protocol.SessionTransitionRetryPolicy;
 
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
@@ -156,19 +157,19 @@ public class Redis implements AutoCloseable {
                 // already updated the local registry; their following cleanup is queued
                 // behind them. Only delayed retries from rejected submissions are fenced.
                 if (attempt > 0 && !stillCurrent.getAsBoolean()) return;
-                for (int redisAttempt = 0; redisAttempt < 4; redisAttempt++) {
+                for (int redisAttempt = 0; redisAttempt < SessionTransitionRetryPolicy.MAX_REDIS_ATTEMPTS; redisAttempt++) {
                     try (Jedis jedis = jedisPool.getResource()) {
                         redisOperation.accept(jedis);
                         return;
                     }
                     catch (RuntimeException exception) {
-                        if (redisAttempt == 3) {
+                        if (redisAttempt == SessionTransitionRetryPolicy.MAX_REDIS_ATTEMPTS - 1) {
                             plugin.getLogger().warn("Unable to {} player session for {} after 4 attempts: {}",
-                                    operation, playerId, exception.getMessage());
+                                    operation, playerId, SessionTransitionRetryPolicy.MAX_REDIS_ATTEMPTS, exception.getMessage());
                             return;
                         }
                         try {
-                            TimeUnit.MILLISECONDS.sleep(250L << redisAttempt);
+                            TimeUnit.MILLISECONDS.sleep(SessionTransitionRetryPolicy.redisRetryDelayMillis(redisAttempt));
                         }
                         catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();
@@ -191,13 +192,13 @@ public class Redis implements AutoCloseable {
                                         final Consumer<Jedis> redisOperation, final int attempt,
                                         final RuntimeException cause) {
         if (closed || !stillCurrent.getAsBoolean()) return;
-        if (attempt >= 3) {
+        if (!SessionTransitionRetryPolicy.shouldRetryQueueSubmission(attempt)) {
             plugin.getLogger().warn("Unable to queue {} for player {} after {} attempts: {}",
                     operation, playerId, attempt + 1, cause.getMessage());
             return;
         }
 
-        final long delayMillis = 250L << attempt;
+        final long delayMillis = SessionTransitionRetryPolicy.queueRetryDelayMillis(attempt);
         CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS).execute(() ->
                 submitSessionTransition(playerId, operation, stillCurrent, redisOperation, attempt + 1));
     }
