@@ -29,6 +29,7 @@ import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.integration.IntegrationManager;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayerManager;
 import net.jadedmc.jadedsync.api.player.PlayerPersistenceCoordinator;
+import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.InstanceMonitor;
 import net.jadedmc.jadedsync.commands.AbstractCommand;
 import net.jadedmc.jadedsync.config.ConfigManager;
@@ -46,6 +47,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 
 public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private ConfigManager configManager;
@@ -94,6 +96,9 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Capture final player snapshots on the primary thread before stopping async persistence.
+        persistOnlinePlayers();
+
         // Stop scheduled and instance-monitor work before draining the shared API executor.
         // This prevents monitor callbacks from submitting new work after executor shutdown begins.
         if (instanceMonitor != null) {
@@ -104,12 +109,19 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
         if (asyncExecutor != null) {
             asyncExecutor.shutdown();
             try {
-                if (!asyncExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
-                    asyncExecutor.shutdownNow();
+                if (!asyncExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    final var abandonedTasks = asyncExecutor.shutdownNow();
+                    getLogger().warning("Timed out draining asynchronous work during shutdown; "
+                            + abandonedTasks.size() + " queued task(s) were not started.");
+                    if (!asyncExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
+                        getLogger().warning("Asynchronous workers are still running after forced shutdown.");
+                    }
                 }
             }
             catch (InterruptedException exception) {
-                asyncExecutor.shutdownNow();
+                final var abandonedTasks = asyncExecutor.shutdownNow();
+                getLogger().warning("Shutdown interrupted; " + abandonedTasks.size()
+                        + " queued asynchronous task(s) were not started.");
                 Thread.currentThread().interrupt();
             }
         }
@@ -133,6 +145,38 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
                 redis.close();
             }
         }
+    }
+
+    /**
+     * Captures the latest integration state and queues a session-fenced player snapshot.
+     * Must be called on the Paper primary thread.
+     * @param playerId UUID of the player to persist.
+     */
+    public void persistPlayerSnapshot(final UUID playerId) {
+        if (jadedSyncPlayerManager == null) return;
+        final JadedSyncPlayer player = jadedSyncPlayerManager.getPlayer(playerId);
+        if (player == null) return;
+
+        try {
+            player.updateIntegrations();
+        }
+        catch (RuntimeException exception) {
+            getLogger().warning("Unable to refresh integration data before persisting "
+                    + playerId + ": " + exception.getMessage());
+        }
+
+        try {
+            player.syncData();
+        }
+        catch (RuntimeException exception) {
+            getLogger().warning("Unable to queue final player snapshot for "
+                    + playerId + ": " + exception.getMessage());
+        }
+    }
+
+    private void persistOnlinePlayers() {
+        if (jadedSyncPlayerManager == null) return;
+        getServer().getOnlinePlayers().forEach(player -> persistPlayerSnapshot(player.getUniqueId()));
     }
 
     public ConfigManager getConfigManager() {
