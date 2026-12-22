@@ -98,15 +98,25 @@ public final class RedisMessage {
      */
     public static PlayerSession readPlayerSession(final Document payload) {
         Objects.requireNonNull(payload, "payload");
-        final String rawUuid = payload.getString("uuid");
-        final String token = payload.getString("token");
-        final String backend = payload.getString("backend");
-        final UUID playerId = parseCanonicalUuid(rawUuid, "Session UUID");
-        if (token == null || token.isBlank() || token.length() > 128
+        final Object rawUuid = payload.get("uuid");
+        final Object rawToken = payload.get("token");
+        final Object rawBackend = payload.get("backend");
+        if (!(rawUuid instanceof String uuid)) {
+            throw new IllegalArgumentException("Session UUID must be a string");
+        }
+        if (!(rawToken instanceof String token)) {
+            throw new IllegalArgumentException("Session token must be a string");
+        }
+        if (!(rawBackend instanceof String backend)) {
+            throw new IllegalArgumentException("Session backend must be a string");
+        }
+
+        final UUID playerId = parseCanonicalUuid(uuid, "Session UUID");
+        if (token.isBlank() || token.length() > 128
                 || token.chars().anyMatch(Character::isWhitespace)) {
             throw new IllegalArgumentException("Session token must be non-blank, whitespace-free, and at most 128 characters");
         }
-        if (backend == null || backend.isBlank() || backend.length() > 128) {
+        if (backend.isBlank() || backend.length() > 128) {
             throw new IllegalArgumentException("Session backend must be non-blank and at most 128 characters");
         }
         return new PlayerSession(playerId, token, backend);
