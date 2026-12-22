@@ -37,7 +37,7 @@ public class JadedSyncPlayerMap {
     private final ConcurrentHashMap<UUID, JadedSyncPlayer> playersByUUID = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, JadedSyncPlayer> playersByName = new ConcurrentHashMap<>();
 
-    public void add(@NotNull final JadedSyncPlayer player) {
+    public synchronized void add(@NotNull final JadedSyncPlayer player) {
         final UUID uuid = player.getUniqueId();
         final String name = normalize(player.getName());
         final JadedSyncPlayer previous = playersByUUID.put(uuid, player);
@@ -55,7 +55,7 @@ public class JadedSyncPlayerMap {
      * @param username Username to check.
      * @return true if the player is contained, false if they are not.
      */
-    public boolean contains(@NotNull final String username) {
+    public synchronized boolean contains(@NotNull final String username) {
         return playersByName.containsKey(normalize(username));
     }
 
@@ -64,7 +64,7 @@ public class JadedSyncPlayerMap {
      * @param uuid UUID to check.
      * @return true if the player is contained, false if they are not.
      */
-    public boolean contains(@NotNull final UUID uuid) {
+    public synchronized boolean contains(@NotNull final UUID uuid) {
         return playersByUUID.containsKey(uuid);
     }
 
@@ -73,7 +73,7 @@ public class JadedSyncPlayerMap {
      * @param player Player to check.
      * @return true if the player is contained, false if they are not.
      */
-    public boolean contains(@NotNull final OfflinePlayer player) {
+    public synchronized boolean contains(@NotNull final OfflinePlayer player) {
         return contains(player.getUniqueId());
     }
 
@@ -82,20 +82,20 @@ public class JadedSyncPlayerMap {
      * @param username Username of the player to get.
      * @return The associated player, null if not found.
      */
-    public JadedSyncPlayer get(@NotNull final String username) {
+    public synchronized JadedSyncPlayer get(@NotNull final String username) {
         return playersByName.get(normalize(username));
     }
 
-    public JadedSyncPlayer get(@NotNull final UUID uuid) {
+    public synchronized JadedSyncPlayer get(@NotNull final UUID uuid) {
         return playersByUUID.get(uuid);
     }
 
-    public void remove(@NotNull final JadedSyncPlayer player) {
+    public synchronized void remove(@NotNull final JadedSyncPlayer player) {
         playersByUUID.remove(player.getUniqueId(), player);
         playersByName.remove(normalize(player.getName()), player);
     }
 
-    public void remove(@NotNull final UUID uuid) {
+    public synchronized void remove(@NotNull final UUID uuid) {
         final JadedSyncPlayer player = playersByUUID.remove(uuid);
 
         if (player == null) {
@@ -109,7 +109,7 @@ public class JadedSyncPlayerMap {
      * Get a snapshot of all players currently in the map.
      * @return An immutable collection of players.
      */
-    public Collection<JadedSyncPlayer> getPlayers() {
+    public synchronized Collection<JadedSyncPlayer> getPlayers() {
         return List.copyOf(playersByUUID.values());
     }
 
