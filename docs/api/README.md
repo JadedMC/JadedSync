@@ -1,0 +1,100 @@
+# JadedSync Developer API
+
+JadedSync exposes a platform-neutral Java API from both the Paper and Velocity
+plugin instances. The shared interfaces and immutable snapshot types live in
+the `common` module.
+
+## Access
+
+On Paper:
+
+```java
+JadedSync api = jadedSyncPlugin.getAPI();
+```
+
+On Velocity:
+
+```java
+JadedSync api = jadedSyncPlugin.getAPI();
+```
+
+The returned type is `net.jadedmc.jadedsync.api.JadedSync`. Consumers should
+depend on this interface and the shared API types rather than platform adapter
+classes.
+
+## Player lookups
+
+All player lookups are asynchronous and return immutable snapshots:
+
+```java
+api.players().find(playerId).thenAccept(result ->
+    result.ifPresent(player -> {
+        String name = player.name();
+        String server = player.server();
+    })
+);
+
+api.players().findByName("ExamplePlayer");
+api.players().findAll(List.of(firstId, secondId));
+```
+
+Missing players are represented by `Optional.empty()`; batch lookups omit
+missing or malformed records. Batch results are immutable. Name matching is
+case-insensitive.
+
+## Server discovery
+
+```java
+api.servers().current();       // Optional<ServerSnapshot>
+api.servers().find("survival");
+api.servers().findAll();
+int online = api.servers().totalOnlinePlayers();
+```
+
+On Paper, `current()` describes the backend hosting that plugin instance.
+On Velocity, it is empty because a proxy does not represent one backend.
+Server discovery and player counts are best-effort network snapshots and may
+change immediately after they are read.
+
+## Messaging and transfers
+
+```java
+api.messaging().sendMessage(playerIds, "Hello from JadedSync!");
+api.messaging().connect(playerIds, "lobby");
+```
+
+These operations publish versioned messages through the shared Redis
+`jadedsync` channel, so they can be invoked from either platform and target
+players across the network. A returned `CompletionStage<Void>` completes when
+the publish operation has completed; it is not an acknowledgement that every
+recipient received the message or completed a transfer. Offline players and
+players whose backend is unavailable may not be acted upon.
+
+A single message supports at most 1,000 target UUIDs. Split larger collections
+into batches. Empty recipient collections complete successfully without
+publishing. Invalid arguments and executor saturation are reported through a
+failed completion stage.
+
+## Snapshot semantics
+
+`PlayerSnapshot` and `ServerSnapshot` are immutable records. Their
+collections are defensive immutable copies. Integration values are serialized
+JSON strings keyed by integration identifier; callers can parse them using
+their preferred JSON library. Snapshot timestamps are Unix epoch milliseconds.
+
+## Threading and lifecycle
+
+Redis-backed operations are scheduled on bounded plugin-owned executors.
+Callers should not block the Paper main thread or Velocity event thread waiting
+for a returned stage. Use continuations or compose stages instead.
+
+The API is owned by the JadedSync plugin. Do not retain it after that plugin is
+disabled or shut down. Operations submitted during shutdown may fail rather
+than wait indefinitely.
+
+## Migration note
+
+This API is the new supported integration surface for the modernization
+branch. The legacy platform-specific API is not the compatibility contract for
+this interface; integrations should migrate to the shared service interfaces
+and snapshot records.
