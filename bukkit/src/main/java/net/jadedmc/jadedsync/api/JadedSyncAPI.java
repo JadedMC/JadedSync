@@ -92,13 +92,24 @@ public class JadedSyncAPI {
             return localPlayer;
         }
 
-        // If not, check if the player is saved in Redis at all.
-        if(!hasPlayer(uuid)) {
+        // A single GET avoids the extra round trip and the race between EXISTS and GET.
+        final Redis redis = plugin.getRedis();
+        if (redis == null || !redis.isSet()) {
             return null;
         }
 
-        // If so, gets that player.
-        return new JadedSyncPlayer(plugin, plugin.getRedis().get("jadedsync:players:" + uuid));
+        final String json = redis.get("jadedsync:players:" + uuid);
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+
+        try {
+            return new JadedSyncPlayer(plugin, json);
+        }
+        catch (RuntimeException exception) {
+            plugin.getLogger().warning("Unable to load cached player " + uuid + ": " + exception.getMessage());
+            return null;
+        }
     }
 
     public static JadedSyncPlayer getPlayer(@NotNull final String username) {
