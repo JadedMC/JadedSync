@@ -46,21 +46,27 @@ public class ServerInstance {
     private final Map<String, String> integrations = new HashMap<>();
     private final Collection<String> tags;
 
+    private static int integerValue(final Object value, final int fallback) {
+        return value instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static long longValue(final Object value, final long fallback) {
+        return value instanceof Number number ? number.longValue() : fallback;
+    }
+
     /**
      * Creates an instance with a given BSON document.
      * @param document Document to create instance with.
      */
     public ServerInstance(@NotNull final Document document) {
         this.name = Objects.requireNonNullElse(document.getString("serverName"), "unknown");
-        this.online = Math.max(0, document.getInteger("online", 0));
-        this.capacity = Math.max(0, document.getInteger("capacity", 0));
+        this.online = Math.max(0, integerValue(document.get("online"), 0));
+        this.capacity = Math.max(0, integerValue(document.get("capacity"), 0));
         this.version = Objects.requireNonNullElse(document.getString("version"), "unknown");
         this.address = Objects.requireNonNullElse(document.getString("address"), "0.0.0.0");
-        this.port = document.getInteger("port", 0);
-        final Long heartbeat = document.getLong("heartbeat");
-        final Long start = document.getLong("startTime");
-        this.lastHeartbeat = heartbeat == null ? 0L : heartbeat;
-        this.startTime = start == null ? 0L : start;
+        this.port = integerValue(document.get("port"), 0);
+        this.lastHeartbeat = longValue(document.get("heartbeat"), 0L);
+        this.startTime = longValue(document.get("startTime"), 0L);
 
         final List<?> documentTags = document.getList("tags", Object.class);
         if (documentTags == null) {
