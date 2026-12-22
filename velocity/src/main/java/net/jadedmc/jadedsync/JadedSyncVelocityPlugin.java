@@ -38,6 +38,8 @@ import dev.dejvokep.boostedyaml.settings.general.GeneralSettings;
 import dev.dejvokep.boostedyaml.settings.loader.LoaderSettings;
 import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import net.jadedmc.jadedsync.database.Redis;
+import net.jadedmc.jadedsync.api.JadedSync;
+import net.jadedmc.jadedsync.platform.velocity.VelocityJadedSync;
 import net.jadedmc.jadedsync.listeners.DisconnectListener;
 import net.jadedmc.jadedsync.listeners.ServerConnectedListener;
 import net.jadedmc.jadedsync.protocol.PlayerSessionRegistry;
@@ -65,6 +67,7 @@ public class JadedSyncVelocityPlugin {
     private final ProxyServer proxyServer;
     private final Metrics.Factory metricsFactory;
     private final PlayerSessionRegistry playerSessions = new PlayerSessionRegistry();
+    private final JadedSync api;
 
     @Inject
     public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
@@ -94,6 +97,7 @@ public class JadedSyncVelocityPlugin {
 
         // Connect to redis.
         redis = new Redis(this);
+        api = new VelocityJadedSync(this);
 
     }
 
@@ -109,7 +113,13 @@ public class JadedSyncVelocityPlugin {
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
+        api.close();
         redis.close();
+    }
+
+    /** Returns the platform-neutral API for integrations running on Velocity. */
+    public JadedSync getAPI() {
+        return api;
     }
 
     public Logger getLogger() {
