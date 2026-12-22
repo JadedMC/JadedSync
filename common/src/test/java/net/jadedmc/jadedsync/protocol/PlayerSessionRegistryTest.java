@@ -6,6 +6,9 @@ package net.jadedmc.jadedsync.protocol;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +26,54 @@ class PlayerSessionRegistryTest {
         assertNull(sessions.remove(playerId, oldConnection));
         assertEquals("new-token", sessions.token(playerId));
         assertEquals(1, sessions.size());
+    }
+
+    @Test
+    void staleDisconnectRacingWithReconnectCannotRemoveNewSession() throws InterruptedException {
+        for (int iteration = 0; iteration < 100; iteration++) {
+            final PlayerSessionRegistry sessions = new PlayerSessionRegistry();
+            final UUID playerId = UUID.randomUUID();
+            final Object oldConnection = new Object();
+            final Object newConnection = new Object();
+            final CountDownLatch ready = new CountDownLatch(2);
+            final CountDownLatch start = new CountDownLatch(1);
+            final AtomicReference<String> removedToken = new AtomicReference<>();
+
+            sessions.register(playerId, oldConnection, "old-token");
+            final Thread disconnect = new Thread(() -> {
+                ready.countDown();
+                await(start);
+                removedToken.set(sessions.remove(playerId, oldConnection));
+            });
+            final Thread reconnect = new Thread(() -> {
+                ready.countDown();
+                await(start);
+                sessions.register(playerId, newConnection, "new-token");
+            });
+
+            disconnect.start();
+            reconnect.start();
+            assertTrue(ready.await(1, TimeUnit.SECONDS));
+            start.countDown();
+            disconnect.join(1_000);
+            reconnect.join(1_000);
+
+            assertFalse(disconnect.isAlive());
+            assertFalse(reconnect.isAlive());
+            assertTrue(removedToken.get() == null || removedToken.get().equals("old-token"));
+            assertEquals("new-token", sessions.token(playerId));
+            assertEquals(1, sessions.size());
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        }
+        catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while coordinating session race test", exception);
+        }
     }
 
     @Test
