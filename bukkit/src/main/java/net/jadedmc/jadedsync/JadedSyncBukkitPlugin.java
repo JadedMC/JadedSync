@@ -41,6 +41,11 @@ import net.jadedmc.jadedsync.utils.gui.GUIListeners;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
 public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private ConfigManager configManager;
     private HookManager hookManager;
@@ -48,10 +53,17 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
     private IntegrationManager integrationManager;
     private JadedSyncPlayerManager jadedSyncPlayerManager;
     private Redis redis;
+    private ExecutorService asyncExecutor;
 
     @Override
     public void onEnable() {
         // Plugin startup logic
+        asyncExecutor = new ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(256), runnable -> {
+                    final Thread thread = new Thread(runnable, "JadedSync-Async");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
         JadedSyncAPI.initialize(this);
 
         this.integrationManager = new IntegrationManager();
@@ -77,6 +89,20 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Stop API background work before closing its Redis dependencies.
+        if (asyncExecutor != null) {
+            asyncExecutor.shutdown();
+            try {
+                if (!asyncExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
+                    asyncExecutor.shutdownNow();
+                }
+            }
+            catch (InterruptedException exception) {
+                asyncExecutor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+
         // Stop scheduled work before closing the Redis connection pool.
         if (instanceMonitor != null) {
             instanceMonitor.close();
@@ -124,5 +150,13 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     public Redis getRedis() {
         return this.redis;
+    }
+
+    /**
+     * Gets the bounded executor used by asynchronous public API operations.
+     * @return Plugin-owned asynchronous executor.
+     */
+    public ExecutorService getAsyncExecutor() {
+        return this.asyncExecutor;
     }
 }
