@@ -408,8 +408,10 @@ public class Redis implements AutoCloseable {
                     if (closed) return;
                     for (String name : new HashSet<>(registeredServers.keySet())) {
                         if (!activeServers.containsKey(name)) {
-                            plugin.getProxyServer().getServer(name).ifPresent(plugin.getProxyServer()::unregisterServer);
-                            registeredServers.remove(name);
+                            final ServerInfo previous = registeredServers.remove(name);
+                            if (previous != null) {
+                                plugin.getProxyServer().unregisterServer(previous);
+                            }
                         }
                     }
                     for (Map.Entry<String, ServerInfo> entry : activeServers.entrySet()) {
