@@ -164,7 +164,7 @@ public class Redis implements AutoCloseable {
                     }
                     catch (RuntimeException exception) {
                         if (redisAttempt == SessionTransitionRetryPolicy.MAX_REDIS_ATTEMPTS - 1) {
-                            plugin.getLogger().warn("Unable to {} player session for {} after 4 attempts: {}",
+                            plugin.getLogger().warn("Unable to {} player session for {} after {} attempts: {}",
                                     operation, playerId, SessionTransitionRetryPolicy.MAX_REDIS_ATTEMPTS, exception.getMessage());
                             return;
                         }
