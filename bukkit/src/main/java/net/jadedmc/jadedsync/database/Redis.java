@@ -335,29 +335,54 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    /**
+     * Stops the subscriber before releasing its connection pool.
+     * Shutdown is idempotent and bounded so a broken Redis socket cannot hang plugin disable.
+     */
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed) return;
         closed = true;
+        boolean interrupted = false;
 
         final JedisPubSub activeSubscription = subscription;
         if (activeSubscription != null) {
-            activeSubscription.unsubscribe();
+            try {
+                activeSubscription.unsubscribe();
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Unable to unsubscribe Redis listener cleanly: "
+                        + exception.getMessage());
+            }
         }
 
         final Thread thread = subscriberThread;
         if (thread != null) {
             thread.interrupt();
-            try {
-                thread.join(TimeUnit.SECONDS.toMillis(2));
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (thread.isAlive()) {
+                final long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    TimeUnit.NANOSECONDS.timedJoin(thread, remaining);
+                }
+                catch (InterruptedException exception) {
+                    interrupted = true;
+                    thread.interrupt();
+                }
             }
-            catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+            if (thread.isAlive()) {
+                plugin.getLogger().warning("Redis subscriber did not stop within the shutdown timeout");
             }
         }
 
-        if (jedisPool != null) {
-            jedisPool.close();
+        try {
+            if (jedisPool != null) {
+                jedisPool.close();
+            }
+        }
+        finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 }
