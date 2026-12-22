@@ -39,8 +39,8 @@ This document tracks the compatibility and reliability work planned for JadedSyn
 - Replace `KEYS` scans with cursor-based `SCAN` and bounded iteration.
 
 ### Phase 3 — protocol and state
-- Introduce a versioned message envelope with a message type and structured payload.
-- Validate every inbound payload and reject unknown versions/types without crashing the subscriber.
+- Introduce a versioned message envelope with a message type and structured payload. (Initial v1 envelope implemented in both platform adapters.)
+- Validate every inbound payload and reject unknown versions/types without crashing the subscriber. (Initial validation and typed dispatch implemented.)
 - Make server/player state immutable or defensively copied at API boundaries.
 - Use atomic/concurrent state where asynchronous updates are required; avoid unsynchronized mutable counters.
 - Make player lookup maps maintain both UUID and normalized-name indexes consistently.
@@ -74,9 +74,36 @@ The first implementation slice is committed on the `modernization` branch:
 - Server metadata parsing now has defaults for missing legacy fields, and player join completion checks that the player and plugin are still active.
 - Player UUID/name index mutations are synchronized to keep the two indexes consistent.
 
+### Redis message protocol v1
+
+All messages on the `jadedsync` Pub/Sub channel are now JSON envelopes with this shape:
+
+```json
+{
+  "version": 1,
+  "type": "player.message",
+  "payload": {
+    "uuids": ["00000000-0000-0000-0000-000000000000"],
+    "message": "Hello from another server"
+  }
+}
+```
+
+Supported message types in this implementation:
+
+| Type | Payload fields | Consumer |
+| --- | --- | --- |
+| `player.message` | `uuids` (string array), `message` | Bukkit |
+| `player.connect` | `uuids` (string array), `server` | Bukkit |
+| `instance.status` | `name`, `status` | Target Bukkit backend |
+| `integration.message` | `integration`, `message` | Bukkit integration |
+| `server.register` / `server.unregister` | `name`, `address`, `port` | Velocity |
+
+**Breaking migration:** old space-delimited messages (for example, `message <uuid> <text>`, `connect <uuid> <server>`, `proxy register <name>`, and `integration <id> <text>`) are no longer accepted. Any external plugin or service publishing directly to the `jadedsync` channel must emit the v1 JSON envelope. The public `Integration.publish` and `JadedSyncAPI` message/transfer methods now emit v1 automatically.
+
 Still outstanding:
 
-- The wire protocol is still the legacy space-delimited format; a versioned structured envelope and migration plan are not implemented.
+- A formal external protocol document/schema and test vectors should be added, including payload size limits and UUID-list limits.
 - Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
 - The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. Shared dependency versions (notably BSON and BoostedYAML) remain inconsistent and still need normalization.
 - The shared platform-neutral module/API, broader command/integration audit, and automated tests are not yet implemented.
