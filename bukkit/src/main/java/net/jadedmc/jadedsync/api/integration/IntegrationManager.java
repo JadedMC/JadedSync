@@ -27,22 +27,25 @@ package net.jadedmc.jadedsync.api.integration;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class IntegrationManager {
-    private final Map<String, Integration> integrations = new HashMap<>();
+    private final Map<String, Integration> integrations = new ConcurrentHashMap<>();
 
     public Integration getIntegration(@NotNull final String id) {
         return this.integrations.get(id);
     }
 
     public Collection<Integration> getIntegrations() {
-        return new HashSet<>(integrations.values());
+        return List.copyOf(integrations.values());
     }
 
     public void registerIntegration(@NotNull final Integration integration) {
+        if (integration.getId().isBlank()) {
+            throw new IllegalArgumentException("Integration ID must not be blank");
+        }
         this.integrations.put(integration.getId(), integration);
     }
 }
