@@ -152,9 +152,13 @@ public class Redis implements AutoCloseable {
                         .append("token", token).append("backend", backend));
         submitSessionTransition(playerId, "install",
                 () -> token.equals(plugin.getPlayerSessionToken(playerId)),
-                jedis -> jedis.eval(INSTALL_SESSION_SCRIPT,
-                        java.util.List.of(sessionKey, backendKey, "jadedsync"),
-                        java.util.List.of(token, backend, notification)), 0);
+                jedis -> {
+                    jedis.eval(INSTALL_SESSION_SCRIPT,
+                            java.util.List.of(sessionKey, backendKey, "jadedsync"),
+                            java.util.List.of(token, backend, notification));
+                    plugin.getLogger().info("Installed JadedSync session for player " + playerId
+                            + " on backend '" + backend + "'");
+                }, 0);
     }
 
     /** Deletes the session and active player cache only if the supplied token is still current. */

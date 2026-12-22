@@ -27,6 +27,8 @@ public final class ServerConnectedListener {
         final Player player = event.getPlayer();
         final String backend = event.getServer().getServerInfo().getName();
         final String token = UUID.randomUUID().toString();
+        plugin.getLogger().info("Establishing JadedSync session for player " + player.getUniqueId()
+                + " on backend '" + backend + "'");
         plugin.setPlayerSession(player, token);
         plugin.getRedis().installPlayerSessionAsync(player.getUniqueId(), token, backend);
     }
