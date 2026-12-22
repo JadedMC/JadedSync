@@ -20,6 +20,7 @@ package net.jadedmc.jadedsync.database;
 
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.SessionScripts;
+import net.jadedmc.jadedsync.protocol.PendingMessageLimiter;
 import net.jadedmc.jadedsync.protocol.SessionTransitionRetryPolicy;
 
 import com.velocitypowered.api.proxy.server.ServerInfo;
@@ -49,6 +50,7 @@ public class Redis implements AutoCloseable {
     private final JadedSyncVelocityPlugin plugin;
     private final JedisPool jedisPool;
     private final ExecutorService messageExecutor;
+    private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
     private volatile JedisPubSub subscription;
     private volatile Thread subscriberThread;
     private volatile boolean closed;
@@ -285,15 +287,32 @@ public class Redis implements AutoCloseable {
             }
 
             final ServerInfo server = new ServerInfo(name, new InetSocketAddress(address, port));
-            plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
-                if (closed) return;
-                if (envelope.type().equals("server.register")) {
-                    plugin.getProxyServer().registerServer(server);
+            if (!pendingMessageLimiter.tryAcquire()) {
+                if (pendingMessageLimiter.shouldLogOverflow()) {
+                    plugin.getLogger().warn("Dropping Redis server lifecycle messages because the Velocity dispatch queue is full");
                 }
-                else {
-                    plugin.getProxyServer().unregisterServer(server);
-                }
-            }).schedule();
+                return;
+            }
+            try {
+                plugin.getProxyServer().getScheduler().buildTask(plugin, () -> {
+                    try {
+                        if (closed) return;
+                        if (envelope.type().equals("server.register")) {
+                            plugin.getProxyServer().registerServer(server);
+                        }
+                        else {
+                            plugin.getProxyServer().unregisterServer(server);
+                        }
+                    }
+                    finally {
+                        pendingMessageLimiter.release();
+                    }
+                }).schedule();
+            }
+            catch (RuntimeException exception) {
+                pendingMessageLimiter.release();
+                throw exception;
+            }
         }
         catch (IllegalArgumentException exception) {
             plugin.getLogger().warn("Ignoring invalid Redis message: {}", exception.getMessage());

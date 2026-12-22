@@ -20,6 +20,7 @@ package net.jadedmc.jadedsync.database;
 
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.SessionScripts;
+import net.jadedmc.jadedsync.protocol.PendingMessageLimiter;
 
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
@@ -49,6 +50,7 @@ public class Redis implements AutoCloseable {
     private static final String SET_PLAYER_IF_SESSION_SCRIPT = SessionScripts.SET_PLAYER_IF_ACTIVE;
     private final JadedSyncBukkitPlugin plugin;
     private final JedisPool jedisPool;
+    private final PendingMessageLimiter pendingMessageLimiter = new PendingMessageLimiter(1_024);
     private volatile JedisPubSub subscription;
     private volatile Thread subscriberThread;
     private volatile boolean closed;
@@ -221,12 +223,26 @@ public class Redis implements AutoCloseable {
                             if (closed || !plugin.isEnabled()) {
                                 return;
                             }
-                            // Redis callbacks run on the subscriber thread. Defer all Bukkit
-                            // and plugin integration work to the server thread.
+                            // Bound work waiting for the Bukkit thread. Redis Pub/Sub has no
+                            // consumer-side backpressure, so overload must not grow the scheduler queue.
+                            if (!pendingMessageLimiter.tryAcquire()) {
+                                if (pendingMessageLimiter.shouldLogOverflow()) {
+                                    plugin.getLogger().warning("Dropping Redis messages because the Bukkit dispatch queue is full");
+                                }
+                                return;
+                            }
                             try {
-                                Bukkit.getScheduler().runTask(plugin, () -> handleMessage(message));
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    try {
+                                        handleMessage(message);
+                                    }
+                                    finally {
+                                        pendingMessageLimiter.release();
+                                    }
+                                });
                             }
                             catch (RuntimeException exception) {
+                                pendingMessageLimiter.release();
                                 if (!closed) {
                                     plugin.getLogger().warning("Unable to schedule Redis message handling: "
                                             + exception.getMessage());
