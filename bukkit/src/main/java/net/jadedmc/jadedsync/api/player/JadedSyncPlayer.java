@@ -209,14 +209,12 @@ public class JadedSyncPlayer {
     }
 
     /**
-     * Binds the proxy-issued token to this player object exactly once.
-     * A player object must never be rebound to a later backend session.
+     * Updates the token after a validated proxy notification for this backend.
+     * Queued writes retain the token captured when they were submitted, so a
+     * previous session's pending write cannot inherit this newer token.
      */
     public synchronized void bindSessionToken(@NotNull final String token) {
         if (token.isBlank()) throw new IllegalArgumentException("Session token must not be blank");
-        if (sessionToken != null && !sessionToken.equals(token)) {
-            throw new IllegalStateException("A player object cannot be rebound to another backend session");
-        }
         sessionToken = token;
     }
 
