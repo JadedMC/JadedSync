@@ -72,12 +72,12 @@ public class PlayerJoinListener implements Listener {
             CompletableFuture.supplyAsync(() -> {
                 // MGET reads both keys in one Redis command, so a backend transfer
                 // cannot produce a token/backend pair from different session versions.
-                final java.util.List<String> session = plugin.getRedis().jedisPool().getResource()
-                        .mget("jadedsync:sessions:" + playerId,
-                                "jadedsync:session-backends:" + playerId);
+                final java.util.Map<String, String> session = plugin.getRedis().getMany(java.util.List.of(
+                        "jadedsync:sessions:" + playerId,
+                        "jadedsync:session-backends:" + playerId));
                 final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
-                return session.size() == 2 && sessionToken.equals(session.get(0))
-                        && currentBackend.equals(session.get(1));
+                return sessionToken.equals(session.get("jadedsync:sessions:" + playerId))
+                        && currentBackend.equals(session.get("jadedsync:session-backends:" + playerId));
             }, plugin.getAsyncExecutor()).whenComplete((isCurrent, exception) -> {
                 if (exception != null || !Boolean.TRUE.equals(isCurrent) || !plugin.isEnabled()) return;
                 try {
@@ -112,13 +112,11 @@ public class PlayerJoinListener implements Listener {
                 // supplied token against Redis before loading or binding player state.
                 // Read the fencing token and backend atomically. Separate GETs could
                 // straddle a proxy transfer and observe values from different sessions.
-                final java.util.List<String> session;
-                try (redis.clients.jedis.Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
-                    session = jedis.mget("jadedsync:sessions:" + playerId,
-                            "jadedsync:session-backends:" + playerId);
-                }
-                final String token = session.get(0);
-                final String backend = session.get(1);
+                final java.util.Map<String, String> session = plugin.getRedis().getMany(java.util.List.of(
+                        "jadedsync:sessions:" + playerId,
+                        "jadedsync:session-backends:" + playerId));
+                final String token = session.get("jadedsync:sessions:" + playerId);
+                final String backend = session.get("jadedsync:session-backends:" + playerId);
                 final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
                 if (token == null || token.isBlank() || !currentBackend.equals(backend)) return null;
                 return new LoadedPlayer(JadedSyncAPI.getPlayer(playerId), token);
