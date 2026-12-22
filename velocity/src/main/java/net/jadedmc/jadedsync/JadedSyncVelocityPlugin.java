@@ -40,10 +40,8 @@ import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.listeners.DisconnectListener;
 import net.jadedmc.jadedsync.listeners.ServerConnectedListener;
+import net.jadedmc.jadedsync.protocol.PlayerSessionRegistry;
 
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
@@ -66,7 +64,7 @@ public class JadedSyncVelocityPlugin {
     private final Logger logger;
     private final ProxyServer proxyServer;
     private final Metrics.Factory metricsFactory;
-    private final ConcurrentMap<UUID, PlayerSessionRef> playerSessions = new ConcurrentHashMap<>();
+    private final PlayerSessionRegistry playerSessions = new PlayerSessionRegistry();
 
     @Inject
     public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
@@ -132,19 +130,11 @@ public class JadedSyncVelocityPlugin {
 
     /** Stores the latest proxy-issued token for a player's active backend session. */
     public void setPlayerSession(final Player player, final String token) {
-        playerSessions.put(player.getUniqueId(), new PlayerSessionRef(player, token));
+        playerSessions.register(player.getUniqueId(), player, token);
     }
 
     /** Removes the token only when this exact proxy player session is still current. */
     public String removePlayerSession(final Player player) {
-        final UUID playerId = player.getUniqueId();
-        final PlayerSessionRef session = playerSessions.get(playerId);
-        if (session == null || session.player() != player) {
-            return null;
-        }
-        return playerSessions.remove(playerId, session) ? session.token() : null;
-    }
-
-    private record PlayerSessionRef(Player player, String token) {
+        return playerSessions.remove(player.getUniqueId(), player);
     }
 }
