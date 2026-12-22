@@ -39,7 +39,9 @@ public class LuckPermsIntegration extends Integration {
 
     @Override
     public String getPlayerIntegration(@NotNull final JadedSyncPlayer player) {
-        return "{\"rank\": \"" + LuckPermsProvider.get().getUserManager().getUser(player.getUniqueId()).getPrimaryGroup() + "\"}";
+        final var user = LuckPermsProvider.get().getUserManager().getUser(player.getUniqueId());
+        final String primaryGroup = user == null ? "" : user.getPrimaryGroup();
+        return new Document("rank", primaryGroup).toJson();
     }
 
     @Override
