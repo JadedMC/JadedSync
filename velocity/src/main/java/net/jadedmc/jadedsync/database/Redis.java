@@ -32,9 +32,12 @@ import redis.clients.jedis.JedisPubSub;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Manages the Redis connection and proxy registration subscription.
@@ -119,47 +122,66 @@ public class Redis implements AutoCloseable {
         final String notification = RedisMessage.encode("player.session",
                 new org.bson.Document("uuid", playerId.toString())
                         .append("token", token).append("backend", backend));
-        try {
-            messageExecutor.execute(() -> {
-                try (Jedis jedis = jedisPool.getResource()) {
-                    jedis.eval(INSTALL_SESSION_SCRIPT,
-                            java.util.List.of(sessionKey, backendKey, "jadedsync"),
-                            java.util.List.of(token, backend, notification));
-                }
-                catch (RuntimeException exception) {
-                    plugin.getLogger().warn("Unable to install player session for {}: {}",
-                            playerId, exception.getMessage());
-                }
-            });
-        }
-        catch (RuntimeException exception) {
-            if (!closed) plugin.getLogger().warn("Unable to queue player session for {}: {}",
-                    playerId, exception.getMessage());
-        }
+        submitSessionTransition(playerId, "install",
+                () -> token.equals(plugin.getPlayerSessionToken(playerId)),
+                jedis -> jedis.eval(INSTALL_SESSION_SCRIPT,
+                        java.util.List.of(sessionKey, backendKey, "jadedsync"),
+                        java.util.List.of(token, backend, notification)), 0);
     }
 
     /** Deletes the session and active player cache only if the supplied token is still current. */
     public void deletePlayerSessionAsync(final java.util.UUID playerId, final String token) {
         if (closed || token == null) return;
+        submitSessionTransition(playerId, "cleanup",
+                () -> plugin.getPlayerSessionToken(playerId) == null,
+                jedis -> jedis.eval(DELETE_SESSION_SCRIPT,
+                        java.util.List.of("jadedsync:sessions:" + playerId,
+                                "jadedsync:session-backends:" + playerId,
+                                "jadedsync:players:" + playerId),
+                        java.util.List.of(token)), 0);
+    }
+
+    /**
+     * Submits an ordered session transition with bounded retries for Redis failures and
+     * executor saturation. A retry is discarded if a newer proxy session has superseded it.
+     * The actual Redis operation always runs on the single message executor.
+     */
+    private void submitSessionTransition(final java.util.UUID playerId, final String operation,
+                                          final BooleanSupplier stillCurrent,
+                                          final Consumer<Jedis> redisOperation, final int attempt) {
+        if (closed || !stillCurrent.getAsBoolean()) return;
         try {
             messageExecutor.execute(() -> {
+                if (!stillCurrent.getAsBoolean()) return;
                 try (Jedis jedis = jedisPool.getResource()) {
-                    jedis.eval(DELETE_SESSION_SCRIPT,
-                            java.util.List.of("jadedsync:sessions:" + playerId,
-                                    "jadedsync:session-backends:" + playerId,
-                                    "jadedsync:players:" + playerId),
-                            java.util.List.of(token));
+                    redisOperation.accept(jedis);
                 }
                 catch (RuntimeException exception) {
-                    plugin.getLogger().warn("Unable to clean up player session for {}: {}",
-                            playerId, exception.getMessage());
+                    retrySessionTransition(playerId, operation, stillCurrent, redisOperation,
+                            attempt, exception);
                 }
             });
         }
         catch (RuntimeException exception) {
-            if (!closed) plugin.getLogger().warn("Unable to queue player session cleanup for {}: {}",
-                    playerId, exception.getMessage());
+            retrySessionTransition(playerId, operation, stillCurrent, redisOperation,
+                    attempt, exception);
         }
+    }
+
+    private void retrySessionTransition(final java.util.UUID playerId, final String operation,
+                                        final BooleanSupplier stillCurrent,
+                                        final Consumer<Jedis> redisOperation, final int attempt,
+                                        final RuntimeException cause) {
+        if (closed || !stillCurrent.getAsBoolean()) return;
+        if (attempt >= 3) {
+            plugin.getLogger().warn("Unable to {} player session for {} after {} attempts: {}",
+                    operation, playerId, attempt + 1, cause.getMessage());
+            return;
+        }
+
+        final long delayMillis = 250L << attempt;
+        CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS).execute(() ->
+                submitSessionTransition(playerId, operation, stillCurrent, redisOperation, attempt + 1));
     }
 
     public void delAsync(String key) {
