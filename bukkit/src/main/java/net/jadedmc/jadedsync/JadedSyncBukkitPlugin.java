@@ -33,7 +33,7 @@ import net.jadedmc.jadedsync.commands.AbstractCommand;
 import net.jadedmc.jadedsync.config.ConfigManager;
 import net.jadedmc.jadedsync.config.HookManager;
 import net.jadedmc.jadedsync.database.Redis;
-import net.jadedmc.jadedsync.database.RedisMessage;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
 import org.bson.Document;
 import net.jadedmc.jadedsync.listeners.PlayerJoinListener;
 import net.jadedmc.jadedsync.listeners.PlayerQuitListener;
