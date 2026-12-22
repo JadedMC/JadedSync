@@ -103,7 +103,7 @@ Supported message types in this implementation:
 
 Still outstanding:
 
-- A formal external protocol document/schema and test vectors should be added, including payload size limits and UUID-list limits.
+- A formal external protocol schema and test vectors should be added, including UUID-list limits. The shared envelope helpers reject payloads larger than 1 MiB.
 - Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
 - The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. Shared dependency versions (notably BSON and BoostedYAML) remain inconsistent and still need normalization.
 - The shared platform-neutral module/API, broader command/integration audit, and automated tests are not yet implemented.
