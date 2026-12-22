@@ -38,6 +38,11 @@ import dev.dejvokep.boostedyaml.settings.loader.LoaderSettings;
 import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.listeners.DisconnectListener;
+import net.jadedmc.jadedsync.listeners.ServerConnectedListener;
+
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
@@ -60,6 +65,7 @@ public class JadedSyncVelocityPlugin {
     private final Logger logger;
     private final ProxyServer proxyServer;
     private final Metrics.Factory metricsFactory;
+    private final ConcurrentMap<UUID, String> playerSessions = new ConcurrentHashMap<>();
 
     @Inject
     public JadedSyncVelocityPlugin(final ProxyServer proxyServer, final Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
@@ -95,6 +101,7 @@ public class JadedSyncVelocityPlugin {
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
         // Register events.
+        proxyServer.getEventManager().register(this, new ServerConnectedListener(this));
         proxyServer.getEventManager().register(this, new DisconnectListener(this));
 
         // Enable bStats
@@ -120,5 +127,15 @@ public class JadedSyncVelocityPlugin {
 
     public Redis getRedis() {
         return redis;
+    }
+
+    /** Stores the latest proxy-issued token for a player's active backend session. */
+    public void setPlayerSession(final UUID playerId, final String token) {
+        playerSessions.put(playerId, token);
+    }
+
+    /** Removes and returns the token for the session being disconnected. */
+    public String removePlayerSession(final UUID playerId) {
+        return playerSessions.remove(playerId);
     }
 }
