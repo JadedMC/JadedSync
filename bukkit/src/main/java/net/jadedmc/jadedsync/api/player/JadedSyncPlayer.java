@@ -160,7 +160,7 @@ public class JadedSyncPlayer {
         // Keep writes for this player ordered. Multiple worker threads may execute
         // tasks out of order, so only the newest queued snapshot should be persisted.
         synchronized (persistenceLock) {
-            final long revision = ++persistenceRevision;
+            final long revision = persistenceRevision + 1;
             final String json = this.toJson();
             try {
                 plugin.getAsyncExecutor().execute(() -> {
@@ -171,6 +171,9 @@ public class JadedSyncPlayer {
                         plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
                     }
                 });
+                // Publish the revision only after the task was accepted. If the
+                // bounded queue rejects it, the previous pending snapshot remains valid.
+                persistenceRevision = revision;
             }
             catch (RuntimeException exception) {
                 if (plugin.isEnabled()) {
