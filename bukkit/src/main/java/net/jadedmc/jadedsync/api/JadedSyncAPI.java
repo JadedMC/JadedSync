@@ -149,17 +149,24 @@ public class JadedSyncAPI {
             return players;
         }
 
-        // SCAN avoids the server-wide blocking behavior of Redis KEYS.
-        for (@NotNull final String key : redis.keys("jadedsync:players:*")) {
-            final String json = redis.get(key);
-            if (json == null || json.isBlank()) {
-                continue;
-            }
-            try {
-                players.add(new JadedSyncPlayer(plugin, json));
-            }
-            catch (RuntimeException exception) {
-                plugin.getLogger().warning("Skipping invalid cached player record " + key + ": " + exception.getMessage());
+        // SCAN avoids the server-wide blocking behavior of Redis KEYS. Read values
+        // in bounded MGET batches to avoid one network round trip per player.
+        final List<String> keys = new ArrayList<>(redis.keys("jadedsync:players:*"));
+        final int batchSize = 256;
+        for (int offset = 0; offset < keys.size(); offset += batchSize) {
+            final List<String> batch = keys.subList(offset, Math.min(offset + batchSize, keys.size()));
+            for (final Map.Entry<String, String> entry : redis.getMany(batch).entrySet()) {
+                final String json = entry.getValue();
+                if (json.isBlank()) {
+                    continue;
+                }
+                try {
+                    players.add(new JadedSyncPlayer(plugin, json));
+                }
+                catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Skipping invalid cached player record " + entry.getKey() + ": "
+                            + exception.getMessage());
+                }
             }
         }
         return players;
