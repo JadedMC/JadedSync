@@ -14,6 +14,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerPersistenceCoordinatorTest {
@@ -25,8 +26,8 @@ class PlayerPersistenceCoordinatorTest {
         final UUID playerId = UUID.randomUUID();
         final PlayerPersistenceCoordinator coordinator = coordinator(executor, stored);
 
-        coordinator.persist(playerId, "older");
-        coordinator.persist(playerId, "newer");
+        coordinator.persist(playerId, "session-a", "older");
+        coordinator.persist(playerId, "session-a", "newer");
 
         executor.runLast();
         executor.runNext();
@@ -41,9 +42,9 @@ class PlayerPersistenceCoordinatorTest {
         final UUID playerId = UUID.randomUUID();
         final PlayerPersistenceCoordinator coordinator = coordinator(executor, stored);
 
-        coordinator.persist(playerId, "accepted");
+        coordinator.persist(playerId, "session-a", "accepted");
         executor.rejectNext = true;
-        coordinator.persist(playerId, "rejected");
+        coordinator.persist(playerId, "session-a", "rejected");
 
         executor.runNext();
 
@@ -58,8 +59,8 @@ class PlayerPersistenceCoordinatorTest {
         final UUID secondPlayer = UUID.randomUUID();
         final PlayerPersistenceCoordinator coordinator = coordinator(executor, stored);
 
-        coordinator.persist(firstPlayer, "first");
-        coordinator.persist(secondPlayer, "second");
+        coordinator.persist(firstPlayer, "first-session", "first");
+        coordinator.persist(secondPlayer, "second-session", "second");
 
         executor.runLast();
         executor.runNext();
@@ -76,7 +77,7 @@ class PlayerPersistenceCoordinatorTest {
         final boolean[] failFirstWrite = {true};
         final PlayerPersistenceCoordinator coordinator = new PlayerPersistenceCoordinator(
                 executor,
-                (id, json) -> {
+                (id, token, json) -> {
                     if (failFirstWrite[0]) {
                         failFirstWrite[0] = false;
                         throw new IllegalStateException("simulated Redis failure");
@@ -87,17 +88,40 @@ class PlayerPersistenceCoordinatorTest {
                 ignored -> { }
         );
 
-        coordinator.persist(playerId, "failed");
+        coordinator.persist(playerId, "session-a", "failed");
         executor.runNext();
-        coordinator.persist(playerId, "recovered");
+        coordinator.persist(playerId, "session-a", "recovered");
         executor.runNext();
 
         assertEquals("recovered", stored.get(playerId));
         assertTrue(executor.isEmpty());
     }
 
+    @Test
+    void queuedSnapshotKeepsItsOriginalSessionToken() {
+        final QueueExecutor executor = new QueueExecutor();
+        final Map<UUID, String> activeTokens = new HashMap<>();
+        final Map<UUID, String> stored = new HashMap<>();
+        final UUID playerId = UUID.randomUUID();
+        activeTokens.put(playerId, "session-a");
+        final PlayerPersistenceCoordinator coordinator = new PlayerPersistenceCoordinator(
+                executor,
+                (id, token, json) -> {
+                    if (token.equals(activeTokens.get(id))) stored.put(id, json);
+                },
+                () -> true,
+                ignored -> { }
+        );
+
+        coordinator.persist(playerId, "session-a", "old-backend-snapshot");
+        activeTokens.put(playerId, "session-b");
+        executor.runNext();
+
+        assertNull(stored.get(playerId));
+    }
+
     private static PlayerPersistenceCoordinator coordinator(QueueExecutor executor, Map<UUID, String> stored) {
-        return new PlayerPersistenceCoordinator(executor, stored::put, () -> true, ignored -> { });
+        return new PlayerPersistenceCoordinator(executor, (id, token, json) -> stored.put(id, json), () -> true, ignored -> { });
     }
 
     private static final class QueueExecutor implements Executor {
