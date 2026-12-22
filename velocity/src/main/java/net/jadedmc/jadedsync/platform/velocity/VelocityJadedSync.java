@@ -190,7 +190,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
             return submit(() -> {
                 final String payload = RedisMessage.encode("player.message",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message));
-                plugin.getRedis().publish("jadedsync", payload);
+                plugin.getRedis().publishRequired("jadedsync", payload);
                 return null;
             });
         }
@@ -206,7 +206,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 final String payload = RedisMessage.encode("player.connect",
                         new Document("uuids", ids.stream().map(UUID::toString).toList())
                                 .append("server", serverName.trim()));
-                plugin.getRedis().publish("jadedsync", payload);
+                plugin.getRedis().publishRequired("jadedsync", payload);
                 return null;
             });
         }

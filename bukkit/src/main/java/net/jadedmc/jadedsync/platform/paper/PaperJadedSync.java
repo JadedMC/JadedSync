@@ -192,7 +192,7 @@ public final class PaperJadedSync implements JadedSync {
             if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " recipients are supported"));
             return submit(() -> {
-                redis().publish("jadedsync", RedisMessage.encode("player.message",
+                redis().publishRequired("jadedsync", RedisMessage.encode("player.message",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message)));
                 return null;
             });
@@ -207,7 +207,7 @@ public final class PaperJadedSync implements JadedSync {
             if (ids.size() > RedisMessage.MAX_TARGET_UUIDS) return CompletableFuture.failedFuture(
                     new IllegalArgumentException("At most " + RedisMessage.MAX_TARGET_UUIDS + " players are supported"));
             return submit(() -> {
-                redis().publish("jadedsync", RedisMessage.encode("player.connect",
+                redis().publishRequired("jadedsync", RedisMessage.encode("player.connect",
                         new Document("uuids", ids.stream().map(UUID::toString).toList()).append("server", serverName.trim())));
                 return null;
             });
