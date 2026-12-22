@@ -84,6 +84,14 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 document.getString("server"), integrations);
     }
 
+    private static int integerValue(final Object value, final int fallback) {
+        return value instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static long longValue(final Object value, final long fallback) {
+        return value instanceof Number number ? number.longValue() : fallback;
+    }
+
     private ServerSnapshot serverSnapshot(final String json) {
         final Document document = Document.parse(json);
         final List<UUID> playerIds = new ArrayList<>();
@@ -97,9 +105,9 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         if (storedTags != null) for (Object value : storedTags) {
             if (value instanceof String tag && !tag.isBlank()) tags.add(tag);
         }
-        final int capacity = document.getInteger("capacity", 0);
-        final int online = document.getInteger("online", 0);
-        final long heartbeat = Optional.ofNullable(document.getLong("heartbeat")).orElse(0L);
+        final int capacity = Math.max(0, integerValue(document.get("capacity"), 0));
+        final int online = Math.max(0, integerValue(document.get("online"), 0));
+        final long heartbeat = longValue(document.get("heartbeat"), 0L);
         final String status = serverStatus(document.getString("status"), heartbeat, capacity, online);
         final Map<String, String> integrations = new HashMap<>();
         final Document stored = document.get("integrations", Document.class);
@@ -108,9 +116,9 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         });
         return new ServerSnapshot(Objects.requireNonNull(document.getString("serverName"), "Server name missing"),
                 Objects.requireNonNull(document.getString("address"), "Server address missing"),
-                document.getInteger("port", 0), status,
+                integerValue(document.get("port"), 0), status,
                 capacity, online,
-                Optional.ofNullable(document.getLong("startTime")).orElse(0L),
+                longValue(document.get("startTime"), 0L),
                 heartbeat,
                 document.getString("version"), playerIds, tags, integrations);
     }
