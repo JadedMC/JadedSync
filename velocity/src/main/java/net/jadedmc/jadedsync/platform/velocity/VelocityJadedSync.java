@@ -176,13 +176,17 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 String cursor = "0";
                 do {
                     var scan = jedis.scan(cursor, new redis.clients.jedis.params.ScanParams().match(PLAYER_PREFIX + "*").count(BATCH_SIZE));
-                    if (!scan.getResult().isEmpty()) {
-                        List<String> values = jedis.mget(scan.getResult().toArray(String[]::new));
-                        for (String json : values) if (json != null) {
+                    final List<String> keys = scan.getResult();
+                    for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
+                        final List<String> batch = keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()));
+                        final List<String> values = jedis.mget(batch.toArray(String[]::new));
+                        for (String json : values) {
+                            if (json == null || json.isBlank()) continue;
                             try {
                                 PlayerSnapshot snapshot = playerSnapshot(json);
                                 if (snapshot.name().equalsIgnoreCase(name.trim())) return Optional.of(snapshot);
-                            } catch (RuntimeException ignored) { }
+                            }
+                            catch (RuntimeException ignored) { }
                         }
                     }
                     cursor = scan.getCursor();
@@ -230,9 +234,14 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
                 String cursor = "0";
                 do {
                     var scan = jedis.scan(cursor, new redis.clients.jedis.params.ScanParams().match(SERVER_PREFIX + "*").count(BATCH_SIZE));
-                    if (!scan.getResult().isEmpty()) for (String json : jedis.mget(scan.getResult().toArray(String[]::new))) {
-                        if (json == null) continue;
-                        try { result.add(serverSnapshot(json)); } catch (RuntimeException ignored) { }
+                    final List<String> keys = scan.getResult();
+                    for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
+                        final List<String> batch = keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()));
+                        for (String json : jedis.mget(batch.toArray(String[]::new))) {
+                            if (json == null || json.isBlank()) continue;
+                            try { result.add(serverSnapshot(json)); }
+                            catch (RuntimeException ignored) { }
+                        }
                     }
                     cursor = scan.getCursor();
                 } while (!"0".equals(cursor));
