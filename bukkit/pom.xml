@@ -71,6 +71,12 @@
                     </relocations>
                 </configuration>
             </plugin>
+        
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.3</version>
+                </plugin>
         </plugins>
         <resources>
             <resource>
@@ -194,6 +200,12 @@
             <artifactId>api</artifactId>
             <version>0.1.0-platform.59-dev.6.1-9cfd057</version>
             <scope>provided</scope>
+        </dependency>
+            <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.12.2</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>
