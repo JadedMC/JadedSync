@@ -148,7 +148,7 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
      */
     private String serverStatus(final String storedStatus, final long heartbeat,
                                 final int capacity, final int online) {
-        if (heartbeat <= 0 || System.currentTimeMillis() - heartbeat > 90_000L) {
+        if (ServerHeartbeat.isStale(heartbeat, System.currentTimeMillis())) {
             return "UNRESPONSIVE";
         }
         if (capacity > 0 && online >= capacity) {

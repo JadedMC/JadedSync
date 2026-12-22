@@ -18,6 +18,7 @@
  */
 package net.jadedmc.jadedsync.database;
 
+import net.jadedmc.jadedsync.api.ServerHeartbeat;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.SessionScripts;
 import net.jadedmc.jadedsync.protocol.PendingMessageLimiter;
@@ -405,7 +406,7 @@ public class Redis implements AutoCloseable {
                         final Long heartbeat = record.getLong("heartbeat");
                         if (name == null || name.isBlank() || address == null || address.isBlank()
                                 || port == null || port < 1 || port > 65535 || heartbeat == null
-                                || heartbeat <= 0 || now - heartbeat > 90_000L || heartbeat > now + 30_000L) {
+                                || ServerHeartbeat.isStale(heartbeat, now)) {
                             continue;
                         }
                         activeServers.put(name, new ServerInfo(name, new InetSocketAddress(address, port)));

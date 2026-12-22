@@ -24,6 +24,7 @@
  */
 package net.jadedmc.jadedsync.api.server;
 
+import net.jadedmc.jadedsync.api.ServerHeartbeat;
 import org.bson.Document;
 import org.jetbrains.annotations.NotNull;
 
@@ -95,7 +96,7 @@ public class ServerInstance {
         }
 
         final String statusName = document.getString("status");
-        if (lastHeartbeat <= 0 || System.currentTimeMillis() - lastHeartbeat > 90_000L) {
+        if (ServerHeartbeat.isStale(lastHeartbeat, System.currentTimeMillis())) {
             this.status = InstanceStatus.UNRESPONSIVE;
         }
         else if (capacity > 0 && online >= capacity) {
