@@ -69,7 +69,7 @@ public class JadedSyncVelocityPlugin {
 
         // Load the configuration file.
         try {
-            config = YamlDocument.create(new File(dataDirectory.toFile(), "config.yml"), getClass().getResourceAsStream("/config.yml"));
+            config = YamlDocument.create(new File(dataDirectory.toFile(), "config.yml"), Objects.requireNonNull(getClass().getResourceAsStream("/config.yml"), "Missing config.yml"));
 
             /*
             config = YamlDocument.create(new File(dataDirectory.toFile(), "config.yml"),
@@ -84,7 +84,7 @@ public class JadedSyncVelocityPlugin {
              */
         }
         catch(IOException exception) {
-            exception.printStackTrace();
+            throw new IllegalStateException("Unable to load JadedSync Velocity configuration.", exception);
         }
 
         // Connect to redis.
