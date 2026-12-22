@@ -63,18 +63,19 @@ public final class PaperJadedSync implements JadedSync {
 
     private PlayerSnapshot snapshot(final String json) {
         final Document document = Document.parse(json);
-        final Document integrations = document.get("integrations", Document.class);
+        final Object integrationsValue = document.get("integrations");
+        final Document integrations = integrationsValue instanceof Document value ? value : null;
         final Map<String, String> integrationData = new HashMap<>();
         if (integrations != null) {
             integrations.forEach((key, value) -> {
-                if (value instanceof Document data) integrationData.put(key, data.toJson());
+                if (!key.isBlank() && value instanceof Document data) integrationData.put(key, data.toJson());
             });
         }
         return new PlayerSnapshot(
                 UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
                 Objects.requireNonNull(document.getString("name"), "Player name missing"),
                 document.getString("skin"),
-                Optional.ofNullable(document.getLong("joinedTime")).orElse(0L),
+                document.get("joinedTime") instanceof Number joinedTime ? joinedTime.longValue() : 0L,
                 document.getString("server"),
                 integrationData);
     }
