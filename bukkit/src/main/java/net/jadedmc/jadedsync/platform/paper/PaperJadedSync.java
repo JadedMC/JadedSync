@@ -14,6 +14,9 @@ import net.jadedmc.jadedsync.protocol.RecipientIds;
 import net.jadedmc.jadedsync.integration.IntegrationRegistry;
 import net.jadedmc.jadedsync.api.integration.IntegrationService;
 import net.jadedmc.jadedsync.api.integration.IntegrationDataService;
+import net.jadedmc.jadedsync.api.integration.NetworkIntegration;
+import net.jadedmc.jadedsync.platform.paper.integration.PaperIntegration;
+import org.bukkit.entity.Player;
 import org.bson.Document;
 
 import java.util.*;
@@ -52,6 +55,68 @@ public final class PaperJadedSync implements JadedSync {
     @Override public MessagingService messaging() { return messaging; }
     @Override public IntegrationService integrations() { return integrations; }
     @Override public IntegrationDataService integrationData() { return integrationData; }
+
+    /** Runs registered Paper integration hooks after the player has been loaded. */
+    public void onPlayerJoin(final Player player) {
+        refreshPaperPlayerIntegrations(player, true);
+    }
+
+    /** Runs registered Paper integration hooks before the final player snapshot is queued. */
+    public void onPlayerQuit(final Player player) {
+        refreshPaperPlayerIntegrations(player, false);
+    }
+
+    private void refreshPaperPlayerIntegrations(final Player player, final boolean joining) {
+        if (!org.bukkit.Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException("Paper integration hooks must run on the primary thread");
+        }
+        for (final NetworkIntegration integration : integrations.all()) {
+            if (!(integration instanceof PaperIntegration paperIntegration)) continue;
+            try {
+                if (joining) paperIntegration.onPlayerJoin(player);
+                else paperIntegration.onPlayerQuit(player);
+                final String json = paperIntegration.collectPlayerData(player);
+                if (json != null && !json.isBlank()) {
+                    integrationData.setPlayerData(player.getUniqueId(), integration.id(), json)
+                            .exceptionally(failure -> {
+                                plugin.getLogger().warning("Unable to store player integration data for '"
+                                        + integration.id() + "': " + failure.getMessage());
+                                return false;
+                            });
+                }
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Paper integration '" + integration.id()
+                        + "' failed during player lifecycle: " + exception.getMessage());
+            }
+        }
+    }
+
+    /** Refreshes platform-specific server data during the Paper heartbeat. */
+    public void refreshServerIntegrations(final CurrentInstance currentInstance) {
+        if (!org.bukkit.Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException("Paper server integration hooks must run on the primary thread");
+        }
+        for (final NetworkIntegration integration : integrations.all()) {
+            if (!(integration instanceof PaperIntegration paperIntegration)) continue;
+            try {
+                paperIntegration.onServerHeartbeat(currentInstance);
+                final String json = paperIntegration.collectServerData(currentInstance);
+                if (json != null && !json.isBlank()) {
+                    integrationData.setServerData(currentInstance.getName(), integration.id(), json)
+                            .exceptionally(failure -> {
+                                plugin.getLogger().warning("Unable to store server integration data for '"
+                                        + integration.id() + "': " + failure.getMessage());
+                                return null;
+                            });
+                }
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warning("Paper integration '" + integration.id()
+                        + "' failed during server heartbeat: " + exception.getMessage());
+            }
+        }
+    }
 
     /** Delivers a Redis integration message on Paper's primary thread. */
     public void dispatchIntegrationMessage(final String integrationId, final String message) {
@@ -141,20 +206,16 @@ public final class PaperJadedSync implements JadedSync {
         @Override public CompletionStage<Boolean> setPlayerData(UUID playerId, String integrationId, String json) {
             Objects.requireNonNull(playerId, "playerId");
             final String id = validateIntegrationId(integrationId), value = validateJsonObject(json);
-            return submit(() -> {
-                final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
-                if (player == null || player.getSessionToken() == null) return false;
-                return redis().setPlayerIntegrationDataIfSession(playerId, player.getSessionToken(), id, value);
-            });
+            final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
+            final String token = player == null ? null : player.getSessionToken();
+            return submit(() -> token != null && redis().setPlayerIntegrationDataIfSession(playerId, token, id, value));
         }
         @Override public CompletionStage<Boolean> removePlayerData(UUID playerId, String integrationId) {
             Objects.requireNonNull(playerId, "playerId");
             final String id = validateIntegrationId(integrationId);
-            return submit(() -> {
-                final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
-                if (player == null || player.getSessionToken() == null) return false;
-                return redis().deletePlayerIntegrationDataIfSession(playerId, player.getSessionToken(), id);
-            });
+            final JadedSyncPlayer player = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
+            final String token = player == null ? null : player.getSessionToken();
+            return submit(() -> token != null && redis().deletePlayerIntegrationDataIfSession(playerId, token, id));
         }
         @Override public CompletionStage<Void> setServerData(String serverName, String integrationId, String json) {
             final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
