@@ -43,7 +43,12 @@ public class PlayerQuitListener implements Listener {
         // Cancel any lookup belonging to the disconnected session.
         plugin.invalidatePendingPlayerJoin(event.getPlayer().getUniqueId());
 
-        // Remove the player from the local cache.
+        // Capture the final integration state while the player is still available on
+        // the primary thread. The snapshot retains this backend's session token, so a
+        // delayed write cannot overwrite a newer connection on another backend.
+        plugin.persistPlayerSnapshot(event.getPlayer().getUniqueId());
+
+        // Remove the player from the local cache only after queuing the final snapshot.
         plugin.getJadedSyncPlayerManager().removePlayer(event.getPlayer().getUniqueId());
 
         // If the server is full and someone leaves, it is no longer full.
