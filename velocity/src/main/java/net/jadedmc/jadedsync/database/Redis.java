@@ -255,37 +255,87 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    /**
+     * Stops new work, waits for the subscriber and accepted queue work, then closes Redis.
+     * Waiting remains bounded, but interruption does not cause the pool to close while
+     * an already accepted task is still being given its graceful-shutdown window.
+     */
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed) return;
         closed = true;
+        boolean interrupted = false;
 
         final JedisPubSub activeSubscription = subscription;
         if (activeSubscription != null) {
-            activeSubscription.unsubscribe();
+            try {
+                activeSubscription.unsubscribe();
+            }
+            catch (RuntimeException exception) {
+                plugin.getLogger().warn("Unable to unsubscribe Redis listener cleanly: {}",
+                        exception.getMessage());
+            }
         }
 
         final Thread thread = subscriberThread;
         if (thread != null) {
             thread.interrupt();
-            try {
-                thread.join(TimeUnit.SECONDS.toMillis(2));
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (thread.isAlive()) {
+                final long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    TimeUnit.NANOSECONDS.timedJoin(thread, remaining);
+                }
+                catch (InterruptedException exception) {
+                    interrupted = true;
+                    thread.interrupt();
+                }
             }
-            catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+            if (thread.isAlive()) {
+                plugin.getLogger().warn("Redis subscriber did not stop within the shutdown timeout");
             }
         }
 
         messageExecutor.shutdown();
-        try {
-            if (!messageExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
-                messageExecutor.shutdownNow();
+        boolean terminated = false;
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!terminated) {
+            final long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) break;
+            try {
+                terminated = messageExecutor.awaitTermination(remaining, TimeUnit.NANOSECONDS);
+            }
+            catch (InterruptedException exception) {
+                interrupted = true;
             }
         }
-        catch (InterruptedException exception) {
+
+        if (!terminated) {
+            plugin.getLogger().warn("Redis message queue did not drain; forcing executor shutdown");
             messageExecutor.shutdownNow();
-            Thread.currentThread().interrupt();
+            final long forcedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (!terminated) {
+                final long remaining = forcedDeadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    terminated = messageExecutor.awaitTermination(remaining, TimeUnit.NANOSECONDS);
+                }
+                catch (InterruptedException exception) {
+                    interrupted = true;
+                    messageExecutor.shutdownNow();
+                }
+            }
+            if (!terminated) {
+                plugin.getLogger().warn("Redis message executor did not terminate before the pool closed");
+            }
         }
-        jedisPool.close();
+
+        try {
+            jedisPool.close();
+        }
+        finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
     }
 }
