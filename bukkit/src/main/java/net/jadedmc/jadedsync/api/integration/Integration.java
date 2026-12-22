@@ -25,6 +25,8 @@
 package net.jadedmc.jadedsync.api.integration;
 
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
+import net.jadedmc.jadedsync.database.RedisMessage;
+import org.bson.Document;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.CurrentInstance;
 import org.jetbrains.annotations.NotNull;
@@ -82,6 +84,7 @@ public abstract class Integration {
      * @param message Message to be published.
      */
     public final void publish(@NotNull final String message) {
-        JadedSyncAPI.getRedis().publish("jadedsync", "integration " + this.id + " " + message);
+        JadedSyncAPI.getRedis().publish("jadedsync", RedisMessage.encode("integration.message",
+                new Document("integration", this.id).append("message", message)));
     }
 }
