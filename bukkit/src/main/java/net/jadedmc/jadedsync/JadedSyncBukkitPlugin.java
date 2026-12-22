@@ -159,6 +159,10 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
         }
     }
 
+    public PlayerJoinListener getPlayerJoinListener() {
+        return this.playerJoinListener;
+    }
+
     public JadedSyncPlayerManager getJadedSyncPlayerManager() {
         return this.jadedSyncPlayerManager;
     }
