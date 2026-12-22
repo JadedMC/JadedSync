@@ -20,6 +20,10 @@ public interface ServerService {
 
     CompletionStage<List<ServerSnapshot>> findAll();
 
-    /** Returns the latest cached network-wide online count. */
+    /**
+     * Returns the current platform's online-player count. Paper reports the
+     * latest cached network-wide monitor count; Velocity reports the live
+     * number of players connected to that proxy.
+     */
     int totalOnlinePlayers();
 }

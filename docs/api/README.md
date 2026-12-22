@@ -55,10 +55,12 @@ On Paper, `current()` describes the backend hosting that plugin instance.
 On Velocity, it is empty because a proxy does not represent one backend. On
 Paper, `current()` reads live Bukkit player and capacity state and must be
 called on the Paper primary thread. The method fails fast with
-`IllegalStateException` when called from another thread. `totalOnlinePlayers()`
-returns the monitor's latest cached network-wide count and can be called from
-any thread. Server discovery and player counts are best-effort snapshots and
-may change immediately after they are read.
+`IllegalStateException` when called from another thread. `totalOnlinePlayers()` can be called from any thread. On Paper it returns the
+instance monitor's latest cached network-wide count; on Velocity it returns the
+live number of players connected to that proxy. These platform-specific sources
+are intentional: a Paper backend has the network monitor, while a proxy has the
+authoritative live view of its connected players. Server discovery and player
+counts are best-effort snapshots and may change immediately after they are read.
 
 ## Messaging and transfers
 
