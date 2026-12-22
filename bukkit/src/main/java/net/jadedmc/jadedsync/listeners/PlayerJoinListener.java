@@ -76,7 +76,12 @@ public class PlayerJoinListener implements Listener {
         pendingJoins.put(playerId, joinToken);
 
         try {
-            JadedSyncAPI.getPlayerAsync(playerId).whenComplete((jadedSyncPlayer, exception) -> {
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                // Redis session state is authoritative; Pub/Sub may be delayed or disconnected.
+                final String sessionToken = plugin.getRedis().get("jadedsync:sessions:" + playerId);
+                if (sessionToken == null || sessionToken.isBlank()) return null;
+                return new LoadedPlayer(JadedSyncAPI.getPlayer(playerId), sessionToken);
+            }, plugin.getAsyncExecutor()).whenComplete((loadedPlayer, exception) -> {
                 // A Redis lookup may finish after the player has quit and rejoined.
                 if (!plugin.isEnabled()) {
                     pendingJoins.remove(playerId, joinToken);
@@ -99,15 +104,23 @@ public class PlayerJoinListener implements Listener {
                             plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
                             return;
                         }
+                        if (loadedPlayer == null) {
+                            plugin.getLogger().warning("Skipping player data load for " + playerId
+                                    + ": Velocity has not installed an active session token");
+                            return;
+                        }
 
+                        final JadedSyncPlayer jadedSyncPlayer = loadedPlayer.player();
+                        final String sessionToken = loadedPlayer.sessionToken();
                         if (jadedSyncPlayer == null) {
-                            final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
+                            final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player, sessionToken);
                             plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
                             plugin.getIntegrationManager().getIntegrations()
                                     .forEach(integration -> integration.onPlayerJoin(newPlayer));
                             newPlayer.syncData();
                         }
                         else {
+                            jadedSyncPlayer.bindSessionToken(sessionToken);
                             jadedSyncPlayer.setServer(plugin.getInstanceMonitor().getCurrentInstance().getName());
                             plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
                             plugin.getIntegrationManager().getIntegrations()
@@ -128,5 +141,8 @@ public class PlayerJoinListener implements Listener {
             plugin.getLogger().warning("Unable to queue player data lookup for " + playerId + ": "
                     + rejected.getMessage());
         }
+    }
+
+    private record LoadedPlayer(JadedSyncPlayer player, String sessionToken) {
     }
 }
