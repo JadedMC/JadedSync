@@ -199,11 +199,10 @@ public class Redis implements AutoCloseable {
                     plugin.getInstanceMonitor().getCurrentInstance().setStatus(status);
                 }
                 case "player.connect" -> {
-                    final List<String> uuids = payload.getList("uuids", String.class);
+                    final List<UUID> uuids = RedisMessage.readTargetUuids(payload);
                     final String server = payload.getString("server");
-                    if (uuids == null || server == null || server.isBlank()) return;
-                    for (String value : uuids) {
-                        final UUID uuid = UUID.fromString(value);
+                    if (server == null || server.isBlank()) return;
+                    for (UUID uuid : uuids) {
                         final Player player = Bukkit.getPlayer(uuid);
                         if (player == null) continue;
 
@@ -214,11 +213,11 @@ public class Redis implements AutoCloseable {
                     }
                 }
                 case "player.message" -> {
-                    final List<String> uuids = payload.getList("uuids", String.class);
+                    final List<UUID> uuids = RedisMessage.readTargetUuids(payload);
                     final String chatMessage = payload.getString("message");
-                    if (uuids == null || chatMessage == null) return;
-                    for (String value : uuids) {
-                        ChatUtils.chat(UUID.fromString(value), chatMessage);
+                    if (chatMessage == null) return;
+                    for (UUID uuid : uuids) {
+                        ChatUtils.chat(uuid, chatMessage);
                     }
                 }
                 case "integration.message" -> {
