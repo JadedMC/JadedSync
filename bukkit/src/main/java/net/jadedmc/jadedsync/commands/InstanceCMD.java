@@ -34,6 +34,7 @@ import net.jadedmc.jadedsync.utils.chat.ChatUtils;
 import org.apache.commons.lang3.time.DurationFormatUtils;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -73,13 +74,13 @@ public class InstanceCMD extends AbstractCommand {
     private void closeCMD(@NotNull final CommandSender sender, final String[] args) {
         // If too many arguments are given, explain how to use the command.
         if(args.length > 2) {
-            ChatUtils.chat(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance close [server]</red>");
+            sendMessage(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance close [server]</red>");
             return;
         }
 
         // If the only argument is the "close", close the current instance.
         if(args.length == 1) {
-            ChatUtils.chat(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.CLOSED.getDisplayName() + "<primary>.");
+            sendMessage(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.CLOSED.getDisplayName() + "<primary>.");
             plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.CLOSED);
             return;
         }
@@ -91,13 +92,13 @@ public class InstanceCMD extends AbstractCommand {
 
             // Make sure the instance exists.
             if(instance == null) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
                 return;
             }
 
             // Closes the instance.
             plugin.getInstanceMonitor().closeInstance(instance);
-            ChatUtils.chat(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.CLOSED.getDisplayName() + "<primary>.");
+            sendMessage(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.CLOSED.getDisplayName() + "<primary>.");
         });
     }
 
@@ -109,7 +110,7 @@ public class InstanceCMD extends AbstractCommand {
     private void guiCMD(@NotNull final CommandSender sender, final String[] args) {
         // Make sure the sender is a player.
         if(!(sender instanceof Player)) {
-            ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Only players can use that command!</red>");
+            sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Only players can use that command!</red>");
             return;
         }
 
@@ -128,7 +129,7 @@ public class InstanceCMD extends AbstractCommand {
 
             // Make sure the instance exists.
             if(instance == null) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
                 return;
             }
 
@@ -147,7 +148,7 @@ public class InstanceCMD extends AbstractCommand {
     private void openCMD(@NotNull final CommandSender sender, final String[] args) {
         // If too many arguments are given, explain how to use the command.
         if(args.length > 2) {
-            ChatUtils.chat(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance open [server]</red>");
+            sendMessage(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance open [server]</red>");
             return;
         }
 
@@ -155,12 +156,12 @@ public class InstanceCMD extends AbstractCommand {
         if(args.length == 1) {
             // Make sure the instance is closed.
             if(plugin.getInstanceMonitor().getCurrentInstance().getStatus() != InstanceStatus.CLOSED) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>This instance is already open!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>This instance is already open!</red>");
                 return;
             }
 
             // Opens the instance.
-            ChatUtils.chat(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.ONLINE.getDisplayName() + "<primary>.");
+            sendMessage(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.ONLINE.getDisplayName() + "<primary>.");
             plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.ONLINE);
             return;
         }
@@ -172,19 +173,19 @@ public class InstanceCMD extends AbstractCommand {
 
             // Make sure the instance exists.
             if(instance == null) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
                 return;
             }
 
             // Make sure the instance is not already open.
             if(instance.getStatus() != InstanceStatus.CLOSED) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>That instance is already open!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>That instance is already open!</red>");
                 return;
             }
 
             // Opens the instance.
             plugin.getInstanceMonitor().openInstance(instance);
-            ChatUtils.chat(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.ONLINE.getDisplayName() + "<primary>.");
+            sendMessage(sender, "<primary><bold>Instance</bold> <dark_gray>» <primary>Instance has been marked as " + InstanceStatus.ONLINE.getDisplayName() + "<primary>.");
         });
     }
 
@@ -196,13 +197,13 @@ public class InstanceCMD extends AbstractCommand {
     private void playersCMD(@NotNull final CommandSender sender, final String[] args) {
         // Make sure the sender is a player.
         if(!(sender instanceof Player)) {
-            ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Only players can use that command!</red>");
+            sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Only players can use that command!</red>");
             return;
         }
 
         // If too many arguments are given, explain how to use the command.
         if(args.length > 2) {
-            ChatUtils.chat(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance players [server]</red>");
+            sendMessage(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance players [server]</red>");
             return;
         }
 
@@ -221,7 +222,7 @@ public class InstanceCMD extends AbstractCommand {
 
             // Make sure the instance exists.
             if(instance == null) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
                 return;
             }
 
@@ -240,15 +241,15 @@ public class InstanceCMD extends AbstractCommand {
         final CurrentInstance instance = plugin.getInstanceMonitor().getCurrentInstance();
 
         // Display the statistics.
-        ChatUtils.chat(sender, "");
-        ChatUtils.chat(sender, "<center><secondary><st>             </st> <primary><bold>Current Instance</bold> <secondary><st>             </st>");
-        ChatUtils.chat(sender, "  <primary>Name: <white>" + instance.getName());
-        ChatUtils.chat(sender, "  <primary>Players: <white>" + instance.getOnline() + "<secondary>/<white>" + instance.getCapacity());
-        ChatUtils.chat(sender, "  <primary>Version: <white>" + instance.getVersion());
-        ChatUtils.chat(sender, "  <primary>Address: <white>" + instance.getAddress() + ":" + instance.getPort());
-        ChatUtils.chat(sender, "  <primary>Status: " + instance.getStatus().getDisplayName());
-        ChatUtils.chat(sender, "  <primary>Uptime: <white>" + DurationFormatUtils.formatDurationWords(instance.getUptime(), true, true));
-        ChatUtils.chat(sender, "");
+        sendMessage(sender, "");
+        sendMessage(sender, "<center><secondary><st>             </st> <primary><bold>Current Instance</bold> <secondary><st>             </st>");
+        sendMessage(sender, "  <primary>Name: <white>" + instance.getName());
+        sendMessage(sender, "  <primary>Players: <white>" + instance.getOnline() + "<secondary>/<white>" + instance.getCapacity());
+        sendMessage(sender, "  <primary>Version: <white>" + instance.getVersion());
+        sendMessage(sender, "  <primary>Address: <white>" + instance.getAddress() + ":" + instance.getPort());
+        sendMessage(sender, "  <primary>Status: " + instance.getStatus().getDisplayName());
+        sendMessage(sender, "  <primary>Uptime: <white>" + DurationFormatUtils.formatDurationWords(instance.getUptime(), true, true));
+        sendMessage(sender, "");
     }
 
     /**
@@ -259,7 +260,7 @@ public class InstanceCMD extends AbstractCommand {
     private void viewRemoteInstance(@NotNull final CommandSender sender, final String[] args) {
         // Make sure the right amount of arguments are used.
         if(args.length != 2) {
-            ChatUtils.chat(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance view <server></red>");
+            sendMessage(sender, "<red><bold>Usage</bold></red> <dark_gray>»</dark_gray> <red>/instance view <server></red>");
             return;
         }
 
@@ -275,20 +276,39 @@ public class InstanceCMD extends AbstractCommand {
 
             // Makes sure the instance exists.
             if(instance == null) {
-                ChatUtils.chat(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
+                sendMessage(sender, "<red><bold>Error</bold></red> <dark_gray>»</dark_gray> <red>Could not find an instance with that name!</red>");
                 return;
             }
 
             // Display the statistics.
-            ChatUtils.chat(sender, "");
-            ChatUtils.chat(sender, "<center><secondary><st>             </st> <primary><bold>Remote Instance</bold> <secondary><st>             </st>");
-            ChatUtils.chat(sender, "  <primary>Name: <white>" + instance.getName());
-            ChatUtils.chat(sender, "  <primary>Players: <white>" + instance.getOnline() + "<secondary>/<white>" + instance.getCapacity());
-            ChatUtils.chat(sender, "  <primary>Version: <white>" + instance.getVersion());
-            ChatUtils.chat(sender, "  <primary>Address: <white>" + instance.getAddress() + ":" + instance.getPort());
-            ChatUtils.chat(sender, "  <primary>Status: " + instance.getStatus().getDisplayName());
-            ChatUtils.chat(sender, "  <primary>Uptime: <white>" + DurationFormatUtils.formatDurationWords(instance.getUptime(), true, true));
-            ChatUtils.chat(sender, "");
+            sendMessage(sender, "");
+            sendMessage(sender, "<center><secondary><st>             </st> <primary><bold>Remote Instance</bold> <secondary><st>             </st>");
+            sendMessage(sender, "  <primary>Name: <white>" + instance.getName());
+            sendMessage(sender, "  <primary>Players: <white>" + instance.getOnline() + "<secondary>/<white>" + instance.getCapacity());
+            sendMessage(sender, "  <primary>Version: <white>" + instance.getVersion());
+            sendMessage(sender, "  <primary>Address: <white>" + instance.getAddress() + ":" + instance.getPort());
+            sendMessage(sender, "  <primary>Status: " + instance.getStatus().getDisplayName());
+            sendMessage(sender, "  <primary>Uptime: <white>" + DurationFormatUtils.formatDurationWords(instance.getUptime(), true, true));
+            sendMessage(sender, "");
         });
     }
+    private void sendMessage(@NotNull final CommandSender sender, @NotNull final String message) {
+        if (org.bukkit.Bukkit.isPrimaryThread()) {
+            ChatUtils.chat(sender, message);
+            return;
+        }
+        if (!plugin.isEnabled()) return;
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (plugin.isEnabled() && (!(sender instanceof Player player) || player.isOnline())) {
+                    ChatUtils.chat(sender, message);
+                }
+            });
+        }
+        catch (IllegalPluginAccessException ignored) {
+            // The plugin was disabled between the state check and task submission.
+        }
+    }
+
+
 }
