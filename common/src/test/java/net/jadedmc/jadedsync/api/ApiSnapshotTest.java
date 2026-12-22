@@ -50,4 +50,41 @@ class ApiSnapshotTest {
                 "bad", "localhost", 0, "ONLINE", 10, 0,
                 0L, 0L, "", List.of(), List.of(), Map.of()));
     }
+    @Test
+    void playerSnapshotNormalizesNullableDisplayFields() {
+        PlayerSnapshot snapshot = new PlayerSnapshot(
+                UUID.randomUUID(), "Example", null, 0L, null, Map.of());
+
+        assertEquals("", snapshot.skin());
+        assertEquals("", snapshot.server());
+    }
+
+    @Test
+    void playerSnapshotRejectsNullIdentityAndMutableData() {
+        assertThrows(NullPointerException.class, () -> new PlayerSnapshot(
+                null, "Example", "", 0L, "", Map.of()));
+        assertThrows(NullPointerException.class, () -> new PlayerSnapshot(
+                UUID.randomUUID(), "Example", "", 0L, "", null));
+    }
+
+    @Test
+    void serverSnapshotRejectsNegativeCapacityAndOnlineCount() {
+        assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
+                "survival-1", "127.0.0.1", 25565, "ONLINE", -1, 0,
+                0L, 0L, "", List.of(), List.of(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
+                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, -1,
+                0L, 0L, "", List.of(), List.of(), Map.of()));
+    }
+
+    @Test
+    void serverSnapshotRejectsNullCollections() {
+        assertThrows(NullPointerException.class, () -> new ServerSnapshot(
+                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, 0,
+                0L, 0L, "", null, List.of(), Map.of()));
+        assertThrows(NullPointerException.class, () -> new ServerSnapshot(
+                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, 0,
+                0L, 0L, "", List.of(), List.of(), null));
+    }
+
 }
