@@ -65,7 +65,7 @@ public class JadedSyncCMD extends AbstractCommand {
             case "instances", "servers" -> instancesCMD(sender);
             case "players", "online" -> playersCMD(sender);
             case "debug" -> {
-                ChatUtils.chat(sender, "Redis Port: " + plugin.getConfigManager().getConfig().getInt("Redis.port"));
+                sendMessage(sender, "Redis Port: " + plugin.getConfigManager().getConfig().getInt("Redis.port"));
             }
         }
     }
@@ -83,7 +83,7 @@ public class JadedSyncCMD extends AbstractCommand {
                 return;
             }
 
-            ChatUtils.chat(sender, player.toJson());
+            sendMessage(sender, player.toJson());
         });
     }
 
@@ -104,4 +104,23 @@ public class JadedSyncCMD extends AbstractCommand {
         final Player player = (Player) sender;
         new PlayersGUI(plugin).open(player);
     }
+    private void sendMessage(@NotNull final CommandSender sender, @NotNull final String message) {
+        if (org.bukkit.Bukkit.isPrimaryThread()) {
+            ChatUtils.chat(sender, message);
+            return;
+        }
+        if (!plugin.isEnabled()) return;
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (plugin.isEnabled() && (!(sender instanceof Player player) || player.isOnline())) {
+                    ChatUtils.chat(sender, message);
+                }
+            });
+        }
+        catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            // The plugin was disabled between the state check and task submission.
+        }
+    }
+
+
 }
