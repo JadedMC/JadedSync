@@ -18,13 +18,11 @@
  */
 package net.jadedmc.jadedsync.database;
 
-import com.google.common.io.ByteArrayDataOutput;
-import com.google.common.io.ByteStreams;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.integration.Integration;
 import net.jadedmc.jadedsync.api.server.InstanceStatus;
 import net.jadedmc.jadedsync.utils.chat.ChatUtils;
-import org.apache.commons.lang3.StringUtils;
+import org.bson.Document;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -182,48 +180,54 @@ public class Redis implements AutoCloseable {
             return;
         }
 
-        final String[] args = message.split(" ", 3);
         try {
-            switch (args[0].toLowerCase(Locale.ROOT)) {
-                case "instance" -> {
-                    if (args.length < 2) return;
-                    switch (args[1].toLowerCase(Locale.ROOT)) {
-                        case "close" -> plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.CLOSED);
-                        case "open" -> plugin.getInstanceMonitor().getCurrentInstance().setStatus(InstanceStatus.ONLINE);
-                        default -> plugin.getLogger().warning("Ignoring unknown instance command: " + args[1]);
-                    }
+            final RedisMessage.Envelope envelope = RedisMessage.decode(message);
+            final Document payload = envelope.payload();
+
+            switch (envelope.type()) {
+                case "instance.status" -> {
+                    final String statusName = payload.getString("status");
+                    if (statusName == null) return;
+                    final InstanceStatus status = InstanceStatus.valueOf(statusName);
+                    plugin.getInstanceMonitor().getCurrentInstance().setStatus(status);
                 }
-                case "connect" -> {
-                    if (args.length < 3) return;
-                    for (String value : new HashSet<>(Arrays.asList(args[1].split(",")))) {
+                case "player.connect" -> {
+                    final List<String> uuids = payload.getList("uuids", String.class);
+                    final String server = payload.getString("server");
+                    if (uuids == null || server == null || server.isBlank()) return;
+                    for (String value : uuids) {
                         final UUID uuid = UUID.fromString(value);
                         final Player player = Bukkit.getPlayer(uuid);
                         if (player == null) continue;
 
-                        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+                        final ByteArrayDataOutput output = ByteStreams.newDataOutput();
                         output.writeUTF("Connect");
-                        output.writeUTF(args[2]);
+                        output.writeUTF(server);
                         player.sendPluginMessage(plugin, "BungeeCord", output.toByteArray());
                     }
                 }
-                case "integration" -> {
-                    if (args.length < 3) return;
-                    final Integration integration = plugin.getIntegrationManager().getIntegration(args[1]);
+                case "player.message" -> {
+                    final List<String> uuids = payload.getList("uuids", String.class);
+                    final String chatMessage = payload.getString("message");
+                    if (uuids == null || chatMessage == null) return;
+                    for (String value : uuids) {
+                        ChatUtils.chat(UUID.fromString(value), chatMessage);
+                    }
+                }
+                case "integration.message" -> {
+                    final String integrationId = payload.getString("integration");
+                    final String integrationMessage = payload.getString("message");
+                    if (integrationId == null || integrationMessage == null) return;
+                    final Integration integration = plugin.getIntegrationManager().getIntegration(integrationId);
                     if (integration != null) {
-                        integration.onMessageReceive(args[2]);
+                        integration.onMessageReceive(integrationMessage);
                     }
                 }
-                case "message" -> {
-                    if (args.length < 3) return;
-                    for (String value : new HashSet<>(Arrays.asList(args[1].split(",")))) {
-                        ChatUtils.chat(UUID.fromString(value), args[2]);
-                    }
-                }
-                default -> plugin.getLogger().fine("Ignoring unknown Redis message type: " + args[0]);
+                default -> plugin.getLogger().warning("Ignoring unsupported Redis message type: " + envelope.type());
             }
         }
         catch (IllegalArgumentException exception) {
-            plugin.getLogger().warning("Ignoring malformed Redis message: " + exception.getMessage());
+            plugin.getLogger().warning("Ignoring invalid Redis message: " + exception.getMessage());
         }
         catch (RuntimeException exception) {
             plugin.getLogger().severe("Error handling Redis message: " + exception.getMessage());
