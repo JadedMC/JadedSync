@@ -2,7 +2,7 @@
 
 JadedSync exposes a platform-neutral Java API from both the Paper and Velocity
 plugin instances. The shared interfaces and immutable snapshot types live in
-the `common` module.
+the standalone `api` Maven module (artifact `net.jadedmc:api`). The API artifact has no platform or Redis implementation dependencies.
 
 ## Access
 
@@ -19,8 +19,7 @@ JadedSync api = jadedSyncPlugin.getAPI();
 ```
 
 The returned type is `net.jadedmc.jadedsync.api.JadedSync`. Consumers should
-depend on this interface and the shared API types rather than platform adapter
-classes. The API is owned by the JadedSync plugin and must not be used after
+depend on `net.jadedmc:api` rather than `common`, platform adapter classes, or the shaded plugin JAR. The `common` module is an internal implementation module. The API is owned by the JadedSync plugin and must not be used after
 that plugin shuts down.
 
 ## Player lookups
@@ -155,7 +154,7 @@ instead:
 The legacy facade's integration registration and lookup helpers remain
 platform-specific extension points because the shared API does not yet expose
 an integration-management service. New cross-platform integrations should
-depend on the common service interfaces rather than Paper implementation
+depend on the standalone API artifact rather than Paper implementation
 classes.
 
 ## Migration note
