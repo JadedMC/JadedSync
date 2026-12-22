@@ -16,8 +16,17 @@ public interface ServerService {
      */
     Optional<ServerSnapshot> current();
 
+    /**
+     * Finds a backend by its configured name.
+     * @param name Backend name; null or blank values produce an exceptionally completed stage.
+     * @return A stage containing the snapshot, or empty when no valid record exists.
+     */
     CompletionStage<Optional<ServerSnapshot>> find(String name);
 
+    /**
+     * Discovers all valid backend snapshots.
+     * @return An immutable snapshot list. Results are best-effort and have no guaranteed ordering.
+     */
     CompletionStage<List<ServerSnapshot>> findAll();
 
     /**

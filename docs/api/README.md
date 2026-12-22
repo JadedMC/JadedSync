@@ -20,7 +20,8 @@ JadedSync api = jadedSyncPlugin.getAPI();
 
 The returned type is `net.jadedmc.jadedsync.api.JadedSync`. Consumers should
 depend on this interface and the shared API types rather than platform adapter
-classes.
+classes. The API is owned by the JadedSync plugin and must not be used after
+that plugin shuts down.
 
 ## Player lookups
 
@@ -39,8 +40,11 @@ api.players().findAll(List.of(firstId, secondId));
 ```
 
 Missing players are represented by `Optional.empty()`; batch lookups omit
-missing or malformed records. Batch results are immutable. Name matching is
-case-insensitive.
+missing or malformed records. Batch results are immutable, preserve the
+first-occurrence order of requested UUIDs, and ignore duplicate UUIDs. Name
+matching is case-insensitive. A null UUID (or null UUID collection element)
+is rejected synchronously; a null or blank name produces an exceptionally
+completed stage.
 
 ## Server discovery
 
@@ -55,12 +59,14 @@ On Paper, `current()` describes the backend hosting that plugin instance.
 On Velocity, it is empty because a proxy does not represent one backend. On
 Paper, `current()` reads live Bukkit player and capacity state and must be
 called on the Paper primary thread. The method fails fast with
-`IllegalStateException` when called from another thread. `totalOnlinePlayers()` can be called from any thread. On Paper it returns the
-instance monitor's latest cached network-wide count; on Velocity it returns the
-live number of players connected to that proxy. These platform-specific sources
-are intentional: a Paper backend has the network monitor, while a proxy has the
-authoritative live view of its connected players. Server discovery and player
-counts are best-effort snapshots and may change immediately after they are read.
+`IllegalStateException` when called from another thread. `totalOnlinePlayers()`
+can be called from any thread. On Paper it returns the instance monitor's latest
+cached network-wide count; on Velocity it returns the live number of players
+connected to that proxy. These platform-specific sources are intentional: a
+Paper backend has the network monitor, while a proxy has the authoritative
+live view of its connected players. Server discovery and player counts are
+best-effort snapshots and may change immediately after they are read.
+`findAll()` has no guaranteed ordering.
 
 ## Messaging and transfers
 
@@ -78,10 +84,10 @@ players whose backend is unavailable may not be acted upon.
 
 A single message supports at most 1,000 target UUIDs. Split larger collections
 into batches. Empty recipient collections complete successfully without
-publishing. Null object references are rejected synchronously with `NullPointerException`.
-Invalid textual values, oversized recipient collections, unavailable Redis,
-publish failures, and executor saturation are reported through a failed
-completion stage.
+publishing. Null object references are rejected synchronously with
+`NullPointerException`. Invalid textual values, oversized recipient
+collections, unavailable Redis, publish failures, and executor saturation are
+reported through a failed completion stage.
 
 ## Snapshot semantics
 
@@ -97,7 +103,10 @@ library. Snapshot timestamps are Unix epoch milliseconds.
 
 Redis-backed operations are scheduled on bounded plugin-owned executors.
 Callers should not block the Paper main thread or Velocity event thread waiting
-for a returned stage. Use continuations or compose stages instead.
+for a returned stage. Use continuations or compose stages instead. Non-async
+completion callbacks may execute on the thread that completes the stage, so
+they must not assume they are running on a platform's main/event thread. Use
+the platform scheduler when a callback needs platform-thread access.
 
 The API is owned by the JadedSync plugin. Do not retain it after that plugin is
 disabled or shut down. Operations submitted during shutdown may fail rather
