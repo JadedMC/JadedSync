@@ -271,18 +271,16 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
         @Override public CompletionStage<Boolean> setPlayerData(UUID playerId, String integrationId, String json) {
             Objects.requireNonNull(playerId, "playerId");
             final String id = validateIntegrationId(integrationId), value = validateJsonObject(json);
-            return submit(() -> {
-                final String token = plugin.getPlayerSessionToken(playerId);
-                return token != null && plugin.getRedis().setPlayerIntegrationDataIfSession(playerId, token, id, value);
-            });
+            final String token = plugin.getPlayerSessionToken(playerId);
+            return submit(() -> token != null
+                    && plugin.getRedis().setPlayerIntegrationDataIfSession(playerId, token, id, value));
         }
         @Override public CompletionStage<Boolean> removePlayerData(UUID playerId, String integrationId) {
             Objects.requireNonNull(playerId, "playerId");
             final String id = validateIntegrationId(integrationId);
-            return submit(() -> {
-                final String token = plugin.getPlayerSessionToken(playerId);
-                return token != null && plugin.getRedis().deletePlayerIntegrationDataIfSession(playerId, token, id);
-            });
+            final String token = plugin.getPlayerSessionToken(playerId);
+            return submit(() -> token != null
+                    && plugin.getRedis().deletePlayerIntegrationDataIfSession(playerId, token, id));
         }
         @Override public CompletionStage<Void> setServerData(String serverName, String integrationId, String json) {
             final String server = validateServerName(serverName), id = validateIntegrationId(integrationId);
