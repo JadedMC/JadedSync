@@ -9,6 +9,7 @@
     <version>0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
     <modules>
+        <module>common</module>
         <module>bukkit</module>
         <module>velocity</module>
     </modules>
