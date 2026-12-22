@@ -124,10 +124,10 @@ Still outstanding:
 The first end-to-end session-fencing implementation is now on `modernization`.
 
 - Velocity issues a fresh opaque UUID token for every successful backend connection, including transfers, and associates it with the exact proxy `Player` object.
-- Session installation is an atomic Redis Lua operation: it sets `jadedsync:sessions:<uuid>` before publishing the versioned `player.session` notification.
+- Session installation is an atomic Redis Lua operation: it sets both `jadedsync:sessions:<uuid>` and `jadedsync:session-backends:<uuid>` before publishing the versioned `player.session` notification.
 - Velocity serializes session installation and disconnect cleanup through one bounded executor. A stale disconnect event cannot remove the token for a replacement proxy player object.
-- Paper reads the authoritative session key during its asynchronous join load. Pub/Sub is treated as a notification rather than authority; Paper also validates `player.session` messages against its configured backend name.
-- Each `JadedSyncPlayer` captures one token for its lifetime. It cannot be rebound to a different token, and a missing token fails closed rather than allowing an unfenced write.
+- Paper reads the authoritative token and backend keys during its asynchronous join load. If the proxy install has not completed when `PlayerJoinEvent` fires, the join remains pending and the matching `player.session` notification resumes it. Pub/Sub is treated as a notification rather than authority; Paper validates notifications against its configured backend name.
+- Each queued player write captures the token current at submission time. A validated notification for the same backend can rotate the token on the active player object; already queued writes retain the old token and are rejected by Redis after the transition.
 - Paper writes use a Redis Lua compare-and-set: the player record is updated only if the active session key still equals the captured token.
 - Velocity disconnect cleanup compares the same token and atomically removes both the session key and active player cache only when it is still current.
 
