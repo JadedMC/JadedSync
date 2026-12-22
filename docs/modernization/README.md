@@ -20,7 +20,7 @@ This document tracks the compatibility and reliability work planned for JadedSyn
 - The Velocity subscriber also issues a Redis `GET` from the same Jedis connection currently executing `SUBSCRIBE`. Redis Pub/Sub connections are dedicated to subscription traffic; metadata reads must use a separate pooled connection.
 - Messages are parsed with positional `String.split(" ")` arrays and are consumed without validating argument counts or UUID/document contents. Payloads containing spaces and malformed messages are fragile.
 - The Bukkit module targets Paper 26.3, which requires Java 25. Its prior compiler configuration declared source/target 25 but overrode the compiler release to 17, while the root parent declared 21. The Bukkit compiler release has now been aligned to 25; Velocity remains on the parent Java 21 baseline.
-- The Bukkit and Velocity modules use different versions of BSON and BoostedYAML. Those versions should be aligned when a shared module is introduced.
+- BSON is now pinned once in the Java 21-compatible `common` module and consumed transitively by both platform adapters. BoostedYAML versions still differ and remain to be aligned.
 - The Redis subscriber implementations duplicate connection and subscription behavior while exposing different Redis operations.
 
 ## Implementation sequence
@@ -106,7 +106,7 @@ Still outstanding:
 - A formal external protocol schema and test vectors should be added. Initial JUnit 5 tests cover round trips, malformed/unsupported envelopes, UTF-8 size limits, defensive payload access, and UUID-list validation (maximum 1,000 targets).
 - Redis connection/socket timeout policy and operational metrics need a deliberate configuration design.
 - The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. Shared dependency versions (notably BSON and BoostedYAML) remain inconsistent and still need normalization.
-- The shared platform-neutral module/API and broader command/integration audit are not yet implemented. Protocol unit tests have been added to both platform modules but have not yet been executed.
+- The shared `common` module now owns the Redis v1 envelope and its JUnit 5 tests; Bukkit and Velocity import that one implementation. The broader platform-neutral public API and command/integration audit remain outstanding. The common-module tests have not yet been executed.
 - No Maven build or Redis-backed integration test has run. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
 This remains a partial modernization, not a release-ready build. Revalidate every change against the full source tree and both platform APIs before merging.
