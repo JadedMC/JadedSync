@@ -26,7 +26,6 @@ package net.jadedmc.jadedsync.api.player;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
-import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.integration.Integration;
 import org.bson.Document;
 import org.bukkit.entity.Player;
@@ -123,11 +122,7 @@ public class JadedSyncPlayer {
      * @return Json data.
      */
     public String getIntegration(@NotNull final String integration) {
-        if(this.integrations.containsKey(integration)) {
-            return this.integrations.get(integration);
-        }
-
-        return "{}";
+        return this.integrations.getOrDefault(integration, "{}");
     }
 
     /**
@@ -265,22 +260,47 @@ public class JadedSyncPlayer {
      * Updates the cached data for a specific integration.
      * @param integration ID of the integration to update.
      */
-    public void updateIntegration(@NotNull final String integration) {
-        // Makes sure the integration exists before trying to update it.
-        if(!JadedSyncAPI.hasIntegration(integration)) {
+    public void updateIntegration(@NotNull final String integrationId) {
+        final Integration integration = plugin.getIntegrationManager().getIntegration(integrationId);
+        if (integration == null) {
             return;
         }
 
-        // Updates the data saved by the integration.
-        this.integrations.put(integration, plugin.getIntegrationManager().getIntegration(integration).getPlayerIntegration(this));
+        this.integrations.put(integration.getId(), readIntegrationData(integration));
     }
 
     /**
      * Updates the cached data for all integrations.
      */
     public void updateIntegrations() {
-        for(@NotNull final Integration integration : plugin.getIntegrationManager().getIntegrations()) {
-            this.integrations.put(integration.getId(), integration.getPlayerIntegration(this));
+        for (final Integration integration : plugin.getIntegrationManager().getIntegrations()) {
+            final String integrationId = integration.getId();
+            this.integrations.put(integrationId, readIntegrationData(integration));
         }
+    }
+
+    /**
+     * Reads and validates an integration's JSON object before it enters player state.
+     * Invalid integration data must not fail later during serialization on an async
+     * persistence worker, where the originating integration call would be obscured.
+     */
+    private String readIntegrationData(@NotNull final Integration integration) {
+        final String integrationId = integration.getId();
+        final String json = Objects.requireNonNull(integration.getPlayerIntegration(this),
+                "Integration '" + integrationId + "' returned null player data");
+
+        if (json.isBlank()) {
+            return "{}";
+        }
+
+        try {
+            Document.parse(json);
+        }
+        catch (RuntimeException exception) {
+            throw new IllegalStateException("Integration '" + integrationId
+                    + "' returned invalid player JSON", exception);
+        }
+
+        return json;
     }
 }
