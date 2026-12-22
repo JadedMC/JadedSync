@@ -49,6 +49,8 @@ public class JadedSyncPlayer {
     private final Map<String, String> integrations = new ConcurrentHashMap<>();
     private final long joinedTime;
     private volatile String server;
+    // Immutable for this player object's lifetime; never adopt a later backend token.
+    private volatile String sessionToken;
     /**
      * Creates a JadedSyncPlayer from a Bukkit Player object.
      * Used when creating a new player not already saved to Redis.
@@ -56,7 +58,13 @@ public class JadedSyncPlayer {
      * @param player Player to save.
      */
     public JadedSyncPlayer(@NotNull final JadedSyncBukkitPlugin plugin, @NotNull final Player player) {
+        this(plugin, player, null);
+    }
+
+    public JadedSyncPlayer(@NotNull final JadedSyncBukkitPlugin plugin, @NotNull final Player player,
+                           final String sessionToken) {
         this.plugin = plugin;
+        this.sessionToken = sessionToken;
         this.uuid = player.getUniqueId();
         this.name = player.getName();
         this.joinedTime = System.currentTimeMillis();
@@ -81,7 +89,13 @@ public class JadedSyncPlayer {
      * @param json Json data that makes up the player.
      */
     public JadedSyncPlayer(@NotNull final JadedSyncBukkitPlugin plugin, @NotNull final String json) {
+        this(plugin, json, null);
+    }
+
+    public JadedSyncPlayer(@NotNull final JadedSyncBukkitPlugin plugin, @NotNull final String json,
+                           final String sessionToken) {
         this.plugin = plugin;
+        this.sessionToken = sessionToken;
         final Document document = Document.parse(json);
 
         this.uuid = UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID is missing"));
@@ -152,7 +166,12 @@ public class JadedSyncPlayer {
         // Serialize on the calling thread so later mutations cannot change the
         // snapshot while it waits in the bounded asynchronous persistence queue.
         final String json = this.toJson();
-        plugin.getPlayerPersistenceCoordinator().persist(this.uuid, json);
+        final String token = this.sessionToken;
+        if (token == null) {
+            plugin.getLogger().warning("Skipping player data sync for " + this.uuid + ": no session token is bound");
+            return;
+        }
+        plugin.getPlayerPersistenceCoordinator().persist(this.uuid, token, json);
     }
 
     /**
@@ -187,6 +206,18 @@ public class JadedSyncPlayer {
 
         // Convert Bson to Json.
         return document.toJson();
+    }
+
+    /**
+     * Binds the proxy-issued token to this player object exactly once.
+     * A player object must never be rebound to a later backend session.
+     */
+    public synchronized void bindSessionToken(@NotNull final String token) {
+        if (token.isBlank()) throw new IllegalArgumentException("Session token must not be blank");
+        if (sessionToken != null && !sessionToken.equals(token)) {
+            throw new IllegalStateException("A player object cannot be rebound to another backend session");
+        }
+        sessionToken = token;
     }
 
     /**
