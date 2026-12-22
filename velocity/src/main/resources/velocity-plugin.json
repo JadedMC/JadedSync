@@ -1,0 +1,9 @@
+{
+  "id": "jadedsync",
+  "main": "net.jadedmc.jadedsync.JadedSyncVelocityPlugin",
+  "name": "JadedSync",
+  "version": "${project.version}",
+  "description": "Synchronizes player data across Minecraft servers.",
+  "url": "https://www.jadedmc.net",
+  "authors": ["JadedMC"]
+}
