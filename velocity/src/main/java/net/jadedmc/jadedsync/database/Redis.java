@@ -101,6 +101,21 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    /**
+     * Publishes a message or throws when publishing cannot be attempted.
+     * Unlike the legacy best-effort method, this is suitable for completion-stage API operations.
+     */
+    public void publishRequired(final String channel, final String message) {
+        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(message, "message");
+        if (closed) {
+            throw new IllegalStateException("Redis is closed");
+        }
+        try (Jedis publisher = jedisPool.getResource()) {
+            publisher.publish(channel, message);
+        }
+    }
+
     public void set(String key, String value) {
         if (closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
