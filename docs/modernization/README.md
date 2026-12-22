@@ -65,11 +65,11 @@ This document tracks the compatibility and reliability work planned for JadedSyn
 
 The first implementation slice is committed on the `modernization` branch:
 
-- Both Jedis pools are bounded and now have a finite connection-borrow wait.
+- Both Jedis pools are bounded and now have finite connection-borrow and connection-establishment timeouts (2 seconds).
 - Both subscriber implementations retain their subscription/thread handles, retry after disconnects, and expose explicit close methods.
 - Bukkit message handling is dispatched to the Bukkit scheduler; malformed command shapes and UUIDs are rejected without terminating the subscriber.
 - Velocity metadata reads use a separate pooled connection, and server registration changes run through the Velocity scheduler.
-- Bukkit instance-monitor tasks and its dedicated executor are stopped on close. Server discovery uses cursor-based `SCAN`, and the cached player count is atomic.
+- Bukkit instance-monitor tasks and its dedicated executor are stopped on close. Server and player discovery use cursor-based `SCAN`, and the cached player count is atomic.
 - Plugin shutdown closes owned resources, and the Velocity disconnect listener queues Redis deletion away from the event thread.
 - Server metadata parsing now has defaults for missing legacy fields, and player join completion checks that the player and plugin are still active.
 - Player UUID/name index mutations are synchronized to keep the two indexes consistent.
@@ -105,9 +105,9 @@ Still outstanding:
 
 - A formal external protocol schema and test vectors should be added. Initial JUnit 5 tests cover round trips, malformed/unsupported envelopes, UTF-8 size limits, defensive payload access, and UUID-list validation (maximum 1,000 targets).
 - Redis connection establishment and socket reads now have a finite 2-second timeout on both platform pools. These are currently fixed defaults; exposing validated configuration and operational metrics remains future work.
-- The Paper/Bukkit compiler release is now aligned to Java 25 and Velocity retains Java 21. BoostedYAML versions still differ and need normalization.
-- The shared `common` module now owns the Redis v1 envelope and its JUnit 5 tests; Bukkit and Velocity import that one implementation. The broader platform-neutral public API and command/integration audit remain outstanding. The common-module tests have not yet been executed.
-- The first GitHub Actions verification run compiled the shared module and passed all 6 protocol tests, then failed during Paper shading because Maven Shade Plugin 3.6.0 could not parse Java 25 class files (major version 69). Both platform modules have since been moved to Shade Plugin 3.6.1 via one parent-POM property, and class minimization is explicitly disabled in both shade configurations to avoid unnecessary bytecode analysis; this fix still needs a fresh CI run.
+- The Paper/Bukkit compiler release is aligned to Java 25 and Velocity retains Java 21. Both platform modules use BoostedYAML 1.3.7 from one parent-POM property.
+- The shared `common` module owns the Redis v1 envelope and its JUnit 5 tests; Bukkit and Velocity import that one implementation. The public API audit has begun: player discovery now uses the Redis SCAN wrapper, malformed cached player records are skipped, and player serialization preserves the server recorded on the player object. A broader platform-neutral public API and command/integration audit remain outstanding.
+- The first GitHub Actions verification run compiled the shared module and passed all 6 protocol tests, then failed during Paper shading because Maven Shade Plugin 3.6.0 could not parse Java 25 class files (major version 69). Both platform modules have since been moved to Shade Plugin 3.6.1 via one parent-POM property, and class minimization is explicitly disabled in both shade configurations to avoid unnecessary bytecode analysis. Subsequent CI runs found a Jedis 6 constructor mismatch in the new timeout configuration; both platform pools now use the supported Jedis 6 constructor with a 2-second timeout. A clean full build is still pending.
 - No successful full Maven build or Redis-backed integration test has been recorded. The current execution environment has Java 21 but no Maven, and cannot resolve GitHub for a local checkout.
 
 This remains a partial modernization, not a release-ready build. Revalidate every change against the full source tree and both platform APIs before merging.
