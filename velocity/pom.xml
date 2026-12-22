@@ -35,6 +35,7 @@
                     </execution>
                 </executions>
                 <configuration>
+                    <minimizeJar>false</minimizeJar>
                     <!--<finalName>JadedSync</finalName> -->
                     <relocations>
                         <relocation>
