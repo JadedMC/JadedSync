@@ -107,7 +107,8 @@ public class JadedSyncPlayer {
 
         // Integration data was added after the initial player record format. Older
         // records may legitimately omit it, so treat the field as an empty object.
-        final Document integrationsDocument = document.get("integrations", Document.class);
+        final Object integrationsValue = document.get("integrations");
+        final Document integrationsDocument = integrationsValue instanceof Document value ? value : null;
         if (integrationsDocument != null) {
             for (final String integration : integrationsDocument.keySet()) {
                 final Document integrationDocument = integrationsDocument.get(integration, Document.class);
