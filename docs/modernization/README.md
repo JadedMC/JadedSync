@@ -1,0 +1,66 @@
+# JadedSync modernization
+
+This document tracks the compatibility and reliability work planned for JadedSync. The modernization is intentionally allowed to make breaking API and configuration changes; compatibility shims should only be retained where they do not preserve unsafe behavior.
+
+## Goals
+
+1. Make Redis access bounded, observable, and safe to shut down.
+2. Keep Bukkit and Velocity APIs off Redis subscriber threads and other inappropriate execution contexts.
+3. Replace ad-hoc message parsing with a versioned, validated protocol.
+4. Make server/player state consistent under concurrent updates.
+5. Expose a small, documented API shared by the Paper and Velocity adapters.
+6. Establish reproducible builds and automated tests for shared behavior.
+
+## Confirmed findings from the initial source pass
+
+- Both platform Redis implementations configure Jedis with `maxTotal = Integer.MAX_VALUE`. This removes a useful resource bound rather than providing meaningful scalability.
+- Both Redis subscribers are started with an unmanaged raw `Thread`; there is no retained thread/subscription handle or explicit stop/reconnect lifecycle in these classes.
+- The Bukkit subscriber invokes Bukkit-facing operations while processing Redis messages, including player lookup and plugin messaging. Those operations need to be marshalled through the platform scheduler.
+- The Velocity subscriber registers and unregisters backend servers directly from the Redis callback.
+- The Velocity subscriber also issues a Redis `GET` from the same Jedis connection currently executing `SUBSCRIBE`. Redis Pub/Sub connections are dedicated to subscription traffic; metadata reads must use a separate pooled connection.
+- Messages are parsed with positional `String.split(" ")` arrays and are consumed without validating argument counts or UUID/document contents. Payloads containing spaces and malformed messages are fragile.
+- The Bukkit module declares Java source/target 25 but configures the compiler plugin with `release 17`; the root parent declares 21. The effective Java baseline is therefore ambiguous and likely inconsistent with the source and dependency APIs.
+- The Bukkit and Velocity modules use different versions of BSON and BoostedYAML. Those versions should be aligned when a shared module is introduced.
+- The Redis subscriber implementations duplicate connection and subscription behavior while exposing different Redis operations.
+
+## Implementation sequence
+
+### Phase 1 — build and boundaries
+- Choose and document one supported JDK baseline based on the actual Paper/Velocity APIs and source syntax.
+- Centralize dependency versions and compiler configuration in the Maven parent.
+- Introduce shared, platform-neutral protocol and data model code without importing Bukkit or Velocity types.
+- Keep platform adapters responsible for scheduling and platform API calls.
+
+### Phase 2 — Redis lifecycle and execution
+- Use a bounded Jedis pool with explicit connection, socket, and borrow timeouts.
+- Give the subscriber an owned lifecycle (start, stop, join/await) and a dedicated subscription connection.
+- Keep subscription callbacks short; decode/validate then dispatch work to a platform-owned executor/scheduler.
+- Close the pool and stop executors/subscribers during plugin shutdown.
+- Replace `KEYS` scans with cursor-based `SCAN` and bounded iteration.
+
+### Phase 3 — protocol and state
+- Introduce a versioned message envelope with a message type and structured payload.
+- Validate every inbound payload and reject unknown versions/types without crashing the subscriber.
+- Make server/player state immutable or defensively copied at API boundaries.
+- Use atomic/concurrent state where asynchronous updates are required; avoid unsynchronized mutable counters.
+- Make player lookup maps maintain both UUID and normalized-name indexes consistently.
+
+### Phase 4 — public API and verification
+- Publish a platform-neutral API for messaging, player lookup, and server discovery.
+- Add unit tests for protocol validation, serialization, player indexes, and server state.
+- Add integration tests for Redis reconnect/shutdown and cross-platform message behavior.
+- Build both artifacts in CI against the selected JDK and supported platform API versions.
+
+## Acceptance criteria
+
+- No unbounded Redis connection pool.
+- No Bukkit or Velocity API calls from Redis subscriber callbacks.
+- Subscriber shutdown is deterministic and does not leave plugin-owned threads running.
+- Malformed or unsupported messages cannot terminate the subscriber loop.
+- No production `KEYS` command for server discovery.
+- Shared behavior is covered by tests, and both platform artifacts build from a clean checkout.
+- API and configuration changes are documented with migration examples.
+
+## Current status
+
+This is an initial source audit, not a complete review of every command, GUI, hook, or integration. The first pass has not yet run a Maven build or Redis-backed integration tests. Findings above are limited to the files and POMs inspected so far; each implementation phase must be validated against the complete source tree before broad refactoring.
