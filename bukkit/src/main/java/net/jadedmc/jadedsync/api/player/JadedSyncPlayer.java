@@ -86,15 +86,23 @@ public class JadedSyncPlayer {
         this.plugin = plugin;
         final Document document = Document.parse(json);
 
-        this.uuid = UUID.fromString(document.getString("uuid"));
-        this.name = document.getString("name");
-        this.skin = document.getString("skin");
-        this.joinedTime = document.getLong("joinedTime");
+        this.uuid = UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID is missing"));
+        this.name = Objects.requireNonNull(document.getString("name"), "Player name is missing");
+        this.skin = Objects.requireNonNullElse(document.getString("skin"), "");
+        final Long storedJoinedTime = document.getLong("joinedTime");
+        this.joinedTime = storedJoinedTime == null ? 0L : storedJoinedTime;
         this.server = document.getString("server");
 
+        // Integration data was added after the initial player record format. Older
+        // records may legitimately omit it, so treat the field as an empty object.
         final Document integrationsDocument = document.get("integrations", Document.class);
-        for(final String integration : integrationsDocument.keySet()) {
-            this.integrations.put(integration, integrationsDocument.get(integration, Document.class).toJson());
+        if (integrationsDocument != null) {
+            for (final String integration : integrationsDocument.keySet()) {
+                final Document integrationDocument = integrationsDocument.get(integration, Document.class);
+                if (integrationDocument != null) {
+                    this.integrations.put(integration, integrationDocument.toJson());
+                }
+            }
         }
     }
 
