@@ -68,7 +68,8 @@ public class Redis implements AutoCloseable {
         int port = plugin.getConfigManager().getConfig().getInt("Redis.port");
         String username = plugin.getConfigManager().getConfig().getString("Redis.username");
         String password = plugin.getConfigManager().getConfig().getString("Redis.password");
-        jedisPool = new JedisPool(config, host, port, username, password);
+        // Bound connection establishment and socket reads so Redis outages cannot stall callers indefinitely.
+        jedisPool = new JedisPool(config, host, port, 2_000, 2_000, username, password);
         subscribe();
     }
 
@@ -81,6 +82,7 @@ public class Redis implements AutoCloseable {
     }
 
     public void publish(String channel, String message) {
+        if (jedisPool == null || closed) return;
         try (Jedis publisher = jedisPool.getResource()) {
             publisher.publish(channel, message);
         }
@@ -103,12 +105,14 @@ public class Redis implements AutoCloseable {
     }
 
     public void set(String key, String value) {
+        if (jedisPool == null || closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.set(key, value);
         }
     }
 
     public void sadd(String key, String value) {
+        if (jedisPool == null || closed) return;
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.sadd(key, value);
         }
@@ -124,18 +128,21 @@ public class Redis implements AutoCloseable {
     }
 
     public boolean exists(@NotNull final String key) {
+        if (jedisPool == null || closed) return false;
         try (Jedis jedis = jedisPool.getResource()) {
             return jedis.exists(key);
         }
     }
 
     public String get(@NotNull final String key) {
+        if (jedisPool == null || closed) return null;
         try (Jedis jedis = jedisPool.getResource()) {
             return jedis.get(key);
         }
     }
 
     public Set<String> keys(@NotNull final String pattern) {
+        if (jedisPool == null || closed) return Set.of();
         try (Jedis jedis = jedisPool.getResource()) {
             return jedis.keys(pattern);
         }
