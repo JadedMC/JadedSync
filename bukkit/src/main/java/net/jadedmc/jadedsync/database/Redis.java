@@ -95,7 +95,7 @@ public class Redis implements AutoCloseable {
             return;
         }
         try {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            plugin.getAsyncExecutor().execute(() -> {
                 if (!closed) {
                     try {
                         publish(channel, message);
@@ -108,7 +108,7 @@ public class Redis implements AutoCloseable {
         }
         catch (RuntimeException exception) {
             if (!closed) {
-                plugin.getLogger().warning("Unable to schedule Redis publish: " + exception.getMessage());
+                plugin.getLogger().warning("Unable to queue Redis publish: " + exception.getMessage());
             }
         }
     }
@@ -181,7 +181,15 @@ public class Redis implements AutoCloseable {
                             }
                             // Redis callbacks run on the subscriber thread. Defer all Bukkit
                             // and plugin integration work to the server thread.
-                            Bukkit.getScheduler().runTask(plugin, () -> handleMessage(message));
+                            try {
+                                Bukkit.getScheduler().runTask(plugin, () -> handleMessage(message));
+                            }
+                            catch (RuntimeException exception) {
+                                if (!closed) {
+                                    plugin.getLogger().warning("Unable to schedule Redis message handling: "
+                                            + exception.getMessage());
+                                }
+                            }
                         }
                     };
                     subscription = listener;
