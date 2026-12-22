@@ -35,7 +35,7 @@ public final class PaperJadedSync implements JadedSync {
     private final PlayerService players = new PaperPlayers();
     private final ServerService servers = new PaperServers();
     private final MessagingService messaging = new PaperMessaging();
-    private final IntegrationDataService integrationData = new PaperIntegrationData();
+    private final IntegrationDataService integrationData;
     private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
         redis().publishRequired("jadedsync", RedisMessage.encode("integration.message",
                 new Document("integration", message.integrationId()).append("message", message.message())));
@@ -44,6 +44,7 @@ public final class PaperJadedSync implements JadedSync {
 
     public PaperJadedSync(final JadedSyncBukkitPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.integrationData = new PaperIntegrationData();
     }
 
     @Override public PlayerService players() { return players; }
