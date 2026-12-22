@@ -26,6 +26,7 @@ package net.jadedmc.jadedsync.listeners;
 
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.server.InstanceStatus;
+import net.jadedmc.jadedsync.platform.paper.PaperJadedSync;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -46,6 +47,7 @@ public class PlayerQuitListener implements Listener {
         // Capture the final integration state while the player is still available on
         // the primary thread. The snapshot retains this backend's session token, so a
         // delayed write cannot overwrite a newer connection on another backend.
+        if (plugin.getAPI() instanceof PaperJadedSync paperApi) paperApi.onPlayerQuit(event.getPlayer());
         plugin.persistPlayerSnapshot(event.getPlayer().getUniqueId());
 
         // Remove the player from the local cache only after queuing the final snapshot.
