@@ -99,6 +99,11 @@ public class Redis implements AutoCloseable {
         return jedisPool;
     }
 
+    /** Returns whether this Redis connection manager has been closed. */
+    public boolean isClosed() {
+        return closed;
+    }
+
     public void publish(String channel, String message) {
         if (closed) return;
         try (Jedis publisher = jedisPool.getResource()) {

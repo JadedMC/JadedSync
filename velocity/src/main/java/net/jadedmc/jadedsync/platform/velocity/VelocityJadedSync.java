@@ -66,7 +66,11 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     }
 
     private <T> T withRedis(final java.util.function.Function<Jedis, T> action) {
-        try (Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
+        final var redis = plugin.getRedis();
+        if (redis == null || redis.isClosed()) {
+            throw new IllegalStateException("Redis is not available");
+        }
+        try (Jedis jedis = redis.jedisPool().getResource()) {
             return action.apply(jedis);
         }
     }
