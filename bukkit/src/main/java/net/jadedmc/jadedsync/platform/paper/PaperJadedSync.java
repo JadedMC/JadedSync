@@ -116,14 +116,17 @@ public final class PaperJadedSync implements JadedSync {
             return submit(() -> {
                 final PlayerSnapshot[] match = new PlayerSnapshot[1];
                 redis().forEachMatchingValue(PLAYER_PREFIX + "*", (key, json) -> {
-                    if (match[0] != null) return;
                     try {
                         final PlayerSnapshot player = snapshot(json);
-                        if (player.name().equalsIgnoreCase(name.trim())) match[0] = player;
+                        if (player.name().equalsIgnoreCase(name.trim())) {
+                            match[0] = player;
+                            return false;
+                        }
                     }
                     catch (RuntimeException exception) {
                         plugin.getLogger().warning("Ignoring invalid player snapshot: " + exception.getMessage());
                     }
+                    return true;
                 });
                 return Optional.ofNullable(match[0]);
             });
