@@ -24,15 +24,15 @@ class RedisMessageTest {
         assertThrows(IllegalArgumentException.class, () -> RedisMessage.decode(" "));
         assertThrows(IllegalArgumentException.class, () -> RedisMessage.decode("{}"));
         assertThrows(IllegalArgumentException.class,
-                () -> RedisMessage.decode("{\"version\":1,\"type\":\"test\",\"payload\":[]}"));
+                () -> RedisMessage.decode("{\\"version\\":1,\\"type\\":\\"test\\",\\"payload\\":[]}"));
     }
 
     @Test
     void rejectsUnsupportedAndNonIntegralVersions() {
         assertThrows(IllegalArgumentException.class,
-                () -> RedisMessage.decode("{\"version\":2,\"type\":\"test\",\"payload\":{}}"));
+                () -> RedisMessage.decode("{\\"version\\":2,\\"type\\":\\"test\\",\\"payload\\":{}}"));
         assertThrows(IllegalArgumentException.class,
-                () -> RedisMessage.decode("{\"version\":1.5,\"type\":\"test\",\"payload\":{}}"));
+                () -> RedisMessage.decode("{\\"version\\":1.5,\\"type\\":\\"test\\",\\"payload\\":{}}"));
     }
 
     @Test
@@ -40,7 +40,7 @@ class RedisMessageTest {
         assertThrows(IllegalArgumentException.class, () -> RedisMessage.decode("{not-json"));
         String oversized = "x".repeat(RedisMessage.MAX_MESSAGE_BYTES + 1);
         assertThrows(IllegalArgumentException.class,
-                () -> RedisMessage.decode("{\"version\":1,\"type\":\"test\",\"payload\":{\"data\":\"" + oversized + "\"}}"));
+                () -> RedisMessage.decode("{\\"version\\":1,\\"type\\":\\"test\\",\\"payload\\":{\\"data\\":\\"" + oversized + "\\"}}"));
         assertThrows(IllegalArgumentException.class,
                 () -> RedisMessage.encode("test", new Document("data", oversized)));
     }
@@ -48,7 +48,7 @@ class RedisMessageTest {
     @Test
     void envelopeDoesNotExposeItsMutablePayload() {
         RedisMessage.Envelope envelope = RedisMessage.decode(
-                "{\"version\":1,\"type\":\"test\",\"payload\":{\"value\":\"before\"}}");
+                "{\\"version\\":1,\\"type\\":\\"test\\",\\"payload\\":{\\"value\\":\\"before\\"}}");
 
         envelope.payload().put("value", "after");
 
@@ -87,6 +87,20 @@ class RedisMessageTest {
                 () -> RedisMessage.readPlayerSession(new Document("uuid",
                         "00000000-0000-0000-0000-000000000000")
                         .append("token", "token").append("backend", "")));
+    }
+
+    @Test
+    void rejectsNonStringPlayerSessionFieldsAsProtocolErrors() {
+        final String uuid = "00000000-0000-0000-0000-000000000000";
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid", 42)
+                        .append("token", "token").append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid", uuid)
+                        .append("token", 42).append("backend", "survival")));
+        assertThrows(IllegalArgumentException.class,
+                () -> RedisMessage.readPlayerSession(new Document("uuid", uuid)
+                        .append("token", "token").append("backend", 42)));
     }
 
     @Test
