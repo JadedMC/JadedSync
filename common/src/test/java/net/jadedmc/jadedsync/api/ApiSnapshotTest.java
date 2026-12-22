@@ -86,6 +86,12 @@ class ApiSnapshotTest {
     }
 
     @Test
+    void playerSnapshotRejectsBlankName() {
+        assertThrows(IllegalArgumentException.class, () -> new PlayerSnapshot(
+                UUID.randomUUID(), "  ", "", 0L, "", Map.of()));
+    }
+
+    @Test
     void playerSnapshotRejectsNullIdentityAndMutableData() {
         assertThrows(NullPointerException.class, () -> new PlayerSnapshot(
                 null, "Example", "", 0L, "", Map.of()));

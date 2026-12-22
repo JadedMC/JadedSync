@@ -19,6 +19,9 @@ public record PlayerSnapshot(
     public PlayerSnapshot {
         Objects.requireNonNull(uniqueId, "uniqueId");
         Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("name must not be blank");
+        }
         skin = Objects.requireNonNullElse(skin, "");
         server = Objects.requireNonNullElse(server, "");
         integrationData = Map.copyOf(Objects.requireNonNull(integrationData, "integrationData"));
