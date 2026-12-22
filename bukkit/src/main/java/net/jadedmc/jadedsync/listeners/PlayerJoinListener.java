@@ -77,46 +77,53 @@ public class PlayerJoinListener implements Listener {
         final Object joinToken = new Object();
         pendingJoins.put(playerId, joinToken);
 
-        JadedSyncAPI.getPlayerAsync(playerId).whenComplete((jadedSyncPlayer, exception) -> {
-            // A Redis lookup may finish after the player has quit and rejoined.
-            if (!plugin.isEnabled()) {
-                pendingJoins.remove(playerId, joinToken);
-                return;
-            }
-
-            try {
-                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    // Only the newest connection session may install cached player state.
-                    if (pendingJoins.get(playerId) != joinToken) {
-                        return;
-                    }
+        try {
+            JadedSyncAPI.getPlayerAsync(playerId).whenComplete((jadedSyncPlayer, exception) -> {
+                // A Redis lookup may finish after the player has quit and rejoined.
+                if (!plugin.isEnabled()) {
                     pendingJoins.remove(playerId, joinToken);
-
-                    if (!plugin.isEnabled() || !player.isOnline()) {
-                        return;
-                    }
-
-                    if (exception != null) {
-                        plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
-                        return;
-                    }
-
-                    if (jadedSyncPlayer == null) {
-                        final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
-                        plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
-                        plugin.getIntegrationManager().getIntegrations()
-                                .forEach(integration -> integration.onPlayerJoin(newPlayer));
-                        newPlayer.syncData();
-                    }
-                    else {
-                        jadedSyncPlayer.setServer(plugin.getInstanceMonitor().getCurrentInstance().getName());
-                        plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
-                        plugin.getIntegrationManager().getIntegrations()
-                                .forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
-                        jadedSyncPlayer.updateIntegrations();
-                        jadedSyncPlayer.syncData();
-                    }
-                });
+                    return;
+                }
+    
+                try {
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        // Only the newest connection session may install cached player state.
+                        if (pendingJoins.get(playerId) != joinToken) {
+                            return;
+                        }
+                        pendingJoins.remove(playerId, joinToken);
+    
+                        if (!plugin.isEnabled() || !player.isOnline()) {
+                            return;
+                        }
+    
+                        if (exception != null) {
+                            plugin.getLogger().warning("Unable to load JadedSync player data: " + exception.getMessage());
+                            return;
+                        }
+    
+                        if (jadedSyncPlayer == null) {
+                            final JadedSyncPlayer newPlayer = new JadedSyncPlayer(plugin, player);
+                            plugin.getJadedSyncPlayerManager().addPlayer(newPlayer);
+                            plugin.getIntegrationManager().getIntegrations()
+                                    .forEach(integration -> integration.onPlayerJoin(newPlayer));
+                            newPlayer.syncData();
+                        }
+                        else {
+                            jadedSyncPlayer.setServer(plugin.getInstanceMonitor().getCurrentInstance().getName());
+                            plugin.getJadedSyncPlayerManager().addPlayer(jadedSyncPlayer);
+                            plugin.getIntegrationManager().getIntegrations()
+                                    .forEach(integration -> integration.onPlayerJoin(jadedSyncPlayer));
+                            jadedSyncPlayer.updateIntegrations();
+                            jadedSyncPlayer.syncData();
+                        }
+                    });
+        }
+        catch (java.util.concurrent.RejectedExecutionException rejected) {
+            pendingJoins.remove(playerId, joinToken);
+            plugin.getLogger().warning("Unable to queue player data lookup for " + playerId + ": "
+                    + rejected.getMessage());
+        }
             }
             catch (RuntimeException exceptionDuringShutdown) {
                 pendingJoins.remove(playerId, joinToken);
