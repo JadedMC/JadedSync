@@ -74,7 +74,7 @@ public class PlayerJoinListener implements Listener {
                 return new LoadedPlayer(JadedSyncAPI.getPlayer(playerId), token);
             }, plugin.getAsyncExecutor()).whenComplete((loadedPlayer, exception) -> {
                 if (!plugin.isEnabled()) {
-                    pendingJoins.remove(playerId, joinToken);
+                    pendingJoins.complete(playerId, joinToken);
                     return;
                 }
                 try {
@@ -82,13 +82,13 @@ public class PlayerJoinListener implements Listener {
                             () -> completeJoin(player, joinToken, loadedPlayer, exception));
                 }
                 catch (RuntimeException exceptionDuringShutdown) {
-                    pendingJoins.remove(playerId, joinToken);
+                    pendingJoins.complete(playerId, joinToken);
                     plugin.getLogger().fine("Skipping player load because the plugin is shutting down.");
                 }
             });
         }
         catch (java.util.concurrent.RejectedExecutionException rejected) {
-            pendingJoins.remove(playerId, joinToken);
+            pendingJoins.complete(playerId, joinToken);
             plugin.getLogger().warning("Unable to queue player data lookup for " + playerId + ": "
                     + rejected.getMessage());
         }
@@ -99,7 +99,7 @@ public class PlayerJoinListener implements Listener {
         final UUID playerId = player.getUniqueId();
         if (!pendingJoins.isCurrent(playerId, joinToken)) return;
         if (!plugin.isEnabled() || !player.isOnline()) {
-            pendingJoins.remove(playerId, joinToken);
+            pendingJoins.complete(playerId, joinToken);
             return;
         }
         if (exception != null) {
@@ -109,7 +109,7 @@ public class PlayerJoinListener implements Listener {
         // A missing session means Velocity's ServerConnectedEvent has not completed
         // its Redis install yet. Keep the join pending; the player.session event retries it.
         if (loadedPlayer == null) return;
-        if (!pendingJoins.remove(playerId, joinToken)) return;
+        if (!pendingJoins.complete(playerId, joinToken)) return;
 
         final JadedSyncPlayer jadedSyncPlayer = loadedPlayer.player();
         final String sessionToken = loadedPlayer.sessionToken();
