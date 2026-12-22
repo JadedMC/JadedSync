@@ -40,6 +40,9 @@ public class PlayerQuitListener implements Listener {
 
     @EventHandler
     public void onQuit(@NotNull final PlayerQuitEvent event) {
+        // Cancel any lookup belonging to the disconnected session.
+        plugin.invalidatePendingPlayerJoin(event.getPlayer().getUniqueId());
+
         // Remove the player from the local cache.
         plugin.getJadedSyncPlayerManager().removePlayer(event.getPlayer().getUniqueId());
 
