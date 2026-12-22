@@ -1,0 +1,63 @@
+{
+  "messages": [
+    {
+      "version": 1,
+      "type": "player.message",
+      "payload": {
+        "uuids": ["00000000-0000-0000-0000-000000000000"],
+        "message": "Hello from Paper — welcome!"
+      }
+    },
+    {
+      "version": 1,
+      "type": "player.connect",
+      "payload": {
+        "uuids": ["00000000-0000-0000-0000-000000000000"],
+        "server": "survival-1"
+      }
+    },
+    {
+      "version": 1,
+      "type": "instance.status",
+      "payload": {
+        "name": "survival-1",
+        "status": "ONLINE"
+      }
+    },
+    {
+      "version": 1,
+      "type": "integration.message",
+      "payload": {
+        "integration": "example",
+        "message": "sync complete"
+      }
+    },
+    {
+      "version": 1,
+      "type": "server.register",
+      "payload": {
+        "name": "survival-1",
+        "address": "127.0.0.1",
+        "port": 25566
+      }
+    },
+    {
+      "version": 1,
+      "type": "server.unregister",
+      "payload": {
+        "name": "survival-1",
+        "address": "127.0.0.1",
+        "port": 25566
+      }
+    },
+    {
+      "version": 1,
+      "type": "player.session",
+      "payload": {
+        "uuid": "00000000-0000-0000-0000-000000000000",
+        "token": "opaque-session-token",
+        "backend": "survival-1"
+      }
+    }
+  ]
+}
