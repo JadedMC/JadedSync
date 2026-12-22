@@ -234,15 +234,11 @@ public class Redis implements AutoCloseable {
                         @Override
                         public void onMessage(String channel, String message) {
                             if (closed || message == null || message.isBlank()) return;
-                            try {
-                                messageExecutor.execute(() -> handleMessage(message));
-                            }
-                            catch (RuntimeException exception) {
-                                if (!closed) {
-                                    plugin.getLogger().warn("Dropping Redis message because the processing queue is full: {}",
-                                            exception.getMessage());
-                                }
-                            }
+                            // Pub/sub callbacks only validate the envelope and enqueue a
+                            // Velocity scheduler task. Keep this path independent from the
+                            // ordered Redis transition worker so a slow Redis retry cannot
+                            // fill its queue and silently drop server lifecycle notifications.
+                            handleMessage(message);
                         }
                     };
                     subscription = listener;
