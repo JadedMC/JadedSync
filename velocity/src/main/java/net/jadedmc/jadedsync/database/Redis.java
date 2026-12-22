@@ -96,6 +96,18 @@ public class Redis implements AutoCloseable {
         }
     }
 
+    public void delAsync(String key) {
+        if (closed) return;
+        try {
+            messageExecutor.execute(() -> del(key));
+        }
+        catch (RuntimeException exception) {
+            if (!closed) {
+                plugin.getLogger().warn("Unable to queue Redis deletion: {}", exception.getMessage());
+            }
+        }
+    }
+
     private void subscribe() {
         subscriberThread = new Thread(() -> {
             while (!closed) {
