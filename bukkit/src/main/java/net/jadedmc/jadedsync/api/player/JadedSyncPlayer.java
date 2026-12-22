@@ -34,6 +34,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -45,9 +47,9 @@ public class JadedSyncPlayer {
     private final UUID uuid;
     private final String name;
     private String skin = "";
-    private final Map<String, String> integrations = new HashMap<>();
+    private final Map<String, String> integrations = new ConcurrentHashMap<>();
     private final long joinedTime;
-    private final String server;
+    private volatile String server;
 
     /**
      * Creates a JadedSyncPlayer from a Bukkit Player object.
@@ -168,8 +170,9 @@ public class JadedSyncPlayer {
         final Document integrationsDocument = new Document();
 
         // Get data saved from the integration.
-        for(final String integration : this.integrations.keySet()) {
-            final String json = this.integrations.get(integration);
+        for(final Map.Entry<String, String> entry : new HashMap<>(this.integrations).entrySet()) {
+            final String integration = entry.getKey();
+            final String json = entry.getValue();
 
             // Skip integrations that are empty.
             if(json == null || json.isEmpty()) {
@@ -192,6 +195,18 @@ public class JadedSyncPlayer {
      */
     public String getServer() {
         return this.server;
+    }
+
+    /**
+     * Updates the server currently associated with this player record.
+     * @param server Name of the server the player is now connected to.
+     */
+    public void setServer(@NotNull final String server) {
+        final String normalized = Objects.requireNonNull(server, "Server name must not be null").trim();
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("Server name must not be blank");
+        }
+        this.server = normalized;
     }
 
     /**
