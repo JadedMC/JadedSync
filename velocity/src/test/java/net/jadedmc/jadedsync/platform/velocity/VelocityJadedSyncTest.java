@@ -163,6 +163,39 @@ class VelocityJadedSyncTest {
     }
 
     @Test
+    void closeFailsQueuedOperationsAbandonedAfterShutdownTimeout() throws Exception {
+        java.util.concurrent.CountDownLatch workersEntered = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch releaseWorkers = new java.util.concurrent.CountDownLatch(1);
+        when(jedis.get(anyString())).thenAnswer(invocation -> {
+            workersEntered.countDown();
+            releaseWorkers.await();
+            return null;
+        });
+
+        var first = api.players().find(UUID.randomUUID()).toCompletableFuture();
+        var second = api.players().find(UUID.randomUUID()).toCompletableFuture();
+        assertTrue(workersEntered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        var queued = api.players().find(UUID.randomUUID()).toCompletableFuture();
+
+        Thread closer = new Thread(api::close, "JadedSync-API-Test-Forced-Close");
+        closer.start();
+        try {
+            java.util.concurrent.ExecutionException failure = assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> queued.get(7, java.util.concurrent.TimeUnit.SECONDS));
+            assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, failure.getCause());
+            closer.join(5_000L);
+            assertFalse(closer.isAlive(), "API close should finish after forcing shutdown");
+            assertTrue(first.isCompletedExceptionally());
+            assertTrue(second.isCompletedExceptionally());
+        }
+        finally {
+            releaseWorkers.countDown();
+            closer.join(5_000L);
+        }
+    }
+
+    @Test
     void apiRejectsOperationsAfterShutdown() {
         api.close();
 
