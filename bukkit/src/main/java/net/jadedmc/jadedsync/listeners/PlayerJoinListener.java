@@ -57,9 +57,41 @@ public class PlayerJoinListener implements Listener {
      * for the target backend and completes the pending load without relying on Pub/Sub timing.
      */
     public void onSessionAvailable(@NotNull final Player player, @NotNull final String sessionToken) {
-        final Object joinToken = pendingJoins.current(player.getUniqueId());
-        if (joinToken != null && player.isOnline() && plugin.isEnabled()) {
+        final UUID playerId = player.getUniqueId();
+        final Object joinToken = pendingJoins.current(playerId);
+        if (!player.isOnline() || !plugin.isEnabled()) return;
+        if (joinToken != null) {
             loadPlayer(player, joinToken, sessionToken, 0);
+            return;
+        }
+
+        // Existing local sessions can also receive delayed/reordered notifications.
+        // Verify the token off-thread before mutating the live player object.
+        try {
+            CompletableFuture.supplyAsync(() -> {
+                final String currentToken = plugin.getRedis().get("jadedsync:sessions:" + playerId);
+                final String backend = plugin.getRedis().get("jadedsync:session-backends:" + playerId);
+                final String currentBackend = plugin.getInstanceMonitor().getCurrentInstance().getName();
+                return sessionToken.equals(currentToken) && currentBackend.equals(backend);
+            }, plugin.getAsyncExecutor()).whenComplete((isCurrent, exception) -> {
+                if (exception != null || !Boolean.TRUE.equals(isCurrent) || !plugin.isEnabled()) return;
+                try {
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        if (!plugin.isEnabled() || !player.isOnline()) return;
+                        final JadedSyncPlayer localPlayer = plugin.getJadedSyncPlayerManager().getPlayer(playerId);
+                        if (localPlayer != null) {
+                            localPlayer.bindSessionToken(sessionToken);
+                            localPlayer.syncData();
+                        }
+                    });
+                }
+                catch (RuntimeException ignored) {
+                    // Plugin shutdown may reject the completion task.
+                }
+            });
+        }
+        catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Plugin shutdown may reject the verification task.
         }
     }
 
