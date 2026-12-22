@@ -42,6 +42,14 @@ public class PlayerJoinListener implements Listener {
         this.plugin = plugin;
     }
 
+    /**
+     * Invalidates a pending lookup when a player disconnects.
+     * @param playerId UUID of the disconnecting player.
+     */
+    public void invalidatePendingJoin(@NotNull final java.util.UUID playerId) {
+        pendingJoins.remove(playerId);
+    }
+
     @EventHandler
     public void onJoin(@NotNull final PlayerJoinEvent event) {
         final Player player = event.getPlayer();
