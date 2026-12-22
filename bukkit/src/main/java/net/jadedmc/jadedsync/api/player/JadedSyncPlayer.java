@@ -101,8 +101,8 @@ public class JadedSyncPlayer {
         this.uuid = UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID is missing"));
         this.name = Objects.requireNonNull(document.getString("name"), "Player name is missing");
         this.skin = Objects.requireNonNullElse(document.getString("skin"), "");
-        final Long storedJoinedTime = document.getLong("joinedTime");
-        this.joinedTime = storedJoinedTime == null ? 0L : storedJoinedTime;
+        this.joinedTime = document.get("joinedTime") instanceof Number joinedTime
+                ? joinedTime.longValue() : 0L;
         this.server = document.getString("server");
 
         // Integration data was added after the initial player record format. Older
