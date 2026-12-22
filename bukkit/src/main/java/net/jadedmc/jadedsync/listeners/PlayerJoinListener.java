@@ -5,6 +5,7 @@ import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.JadedSyncAPI;
 import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
 import net.jadedmc.jadedsync.api.server.InstanceStatus;
+import net.jadedmc.jadedsync.protocol.PendingPlayerJoins;
 import net.jadedmc.jadedsync.utils.chat.ChatUtils;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,11 +15,10 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Loads player state only after the proxy has established this backend session. */
 public class PlayerJoinListener implements Listener {
-    private final ConcurrentHashMap<UUID, Object> pendingJoins = new ConcurrentHashMap<>();
+    private final PendingPlayerJoins pendingJoins = new PendingPlayerJoins();
     private final JadedSyncBukkitPlugin plugin;
 
     public PlayerJoinListener(@NotNull final JadedSyncBukkitPlugin plugin) {
@@ -45,8 +45,7 @@ public class PlayerJoinListener implements Listener {
         }
 
         final UUID playerId = player.getUniqueId();
-        final Object joinToken = new Object();
-        pendingJoins.put(playerId, joinToken);
+        final Object joinToken = pendingJoins.begin(playerId);
         loadPlayer(player, joinToken, null);
     }
 
@@ -55,7 +54,7 @@ public class PlayerJoinListener implements Listener {
      * for the target backend and completes the pending load without relying on Pub/Sub timing.
      */
     public void onSessionAvailable(@NotNull final Player player, @NotNull final String sessionToken) {
-        final Object joinToken = pendingJoins.get(player.getUniqueId());
+        final Object joinToken = pendingJoins.current(player.getUniqueId());
         if (joinToken != null && player.isOnline() && plugin.isEnabled()) {
             loadPlayer(player, joinToken, sessionToken);
         }
@@ -98,7 +97,7 @@ public class PlayerJoinListener implements Listener {
     private void completeJoin(final Player player, final Object joinToken,
                               final LoadedPlayer loadedPlayer, final Throwable exception) {
         final UUID playerId = player.getUniqueId();
-        if (pendingJoins.get(playerId) != joinToken) return;
+        if (!pendingJoins.isCurrent(playerId, joinToken)) return;
         if (!plugin.isEnabled() || !player.isOnline()) {
             pendingJoins.remove(playerId, joinToken);
             return;
