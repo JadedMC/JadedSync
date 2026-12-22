@@ -75,8 +75,24 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // Deletes the search from Redis
-        redis.del("jadedsync:servers:backend:" + this.instanceMonitor.getCurrentInstance().getName());
+        // Stop scheduled work before closing the Redis connection pool.
+        if (instanceMonitor != null) {
+            instanceMonitor.close();
+        }
+
+        if (redis != null) {
+            try {
+                if (instanceMonitor != null && redis.isSet()) {
+                    redis.del("jadedsync:servers:backend:" + instanceMonitor.getCurrentInstance().getName());
+                }
+            }
+            catch (RuntimeException exception) {
+                getLogger().warning("Unable to remove this instance from Redis during shutdown: " + exception.getMessage());
+            }
+            finally {
+                redis.close();
+            }
+        }
     }
 
     public ConfigManager getConfigManager() {
