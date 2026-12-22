@@ -180,7 +180,8 @@ public class JadedSyncAPI {
      * @return true if they are in Redis, false if they are not.
      */
     public static boolean hasPlayer(@NotNull final UUID uuid) {
-        return plugin.getRedis().exists("jadedsync:players:" + uuid);
+        final Redis redis = plugin.getRedis();
+        return redis != null && redis.isSet() && redis.exists("jadedsync:players:" + uuid);
     }
 
     public static CompletableFuture<Boolean> hasPlayerAsync(@NotNull final UUID uuid) {
