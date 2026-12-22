@@ -32,6 +32,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
  * Monitors registered instances and provides methods for working with them.
@@ -67,10 +68,7 @@ public class InstanceMonitor implements AutoCloseable {
                                 .append("address", currentInstance.getAddress())
                                 .append("port", currentInstance.getPort()))), 20L));
         scheduledTasks.add(plugin.getServer().getScheduler().runTaskTimer(
-                plugin, () -> getInstancesAsync().thenAccept(instances -> {
-                    int total = instances.stream().mapToInt(ServerInstance::getOnline).sum();
-                    playerCount.set(total);
-                }), 0L, 30L * 20L));
+                plugin, this::refreshPlayerCount, 0L, 30L * 20L));
     }
 
     public void closeInstance(@NotNull final ServerInstance instance) {
@@ -84,7 +82,7 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public CompletableFuture<Collection<ServerInstance>> fromTagAsync(@NotNull final String tag) {
-        return CompletableFuture.supplyAsync(() -> fromTag(tag), executor);
+        return submitAsync(() -> fromTag(tag));
     }
 
     public Collection<ServerInstance> fromTags(@NotNull final Collection<String> tags) {
@@ -101,7 +99,8 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public CompletableFuture<Collection<ServerInstance>> fromTagsAsync(@NotNull final Collection<String> tags) {
-        return CompletableFuture.supplyAsync(() -> fromTags(tags), executor);
+        final List<String> tagSnapshot = List.copyOf(tags);
+        return submitAsync(() -> fromTags(tagSnapshot));
     }
 
     public CurrentInstance getCurrentInstance() {
@@ -117,7 +116,7 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public CompletableFuture<ServerInstance> getInstanceAsync(@NotNull final String name) {
-        return CompletableFuture.supplyAsync(() -> getInstance(name), executor);
+        return submitAsync(() -> getInstance(name));
     }
 
     /**
@@ -150,7 +149,44 @@ public class InstanceMonitor implements AutoCloseable {
     }
 
     public CompletableFuture<Collection<ServerInstance>> getInstancesAsync() {
-        return CompletableFuture.supplyAsync(this::getInstances, executor);
+        return submitAsync(this::getInstances);
+    }
+
+    /**
+     * Refreshes the cached player count without allowing a saturated or closed
+     * executor to throw out of the Paper scheduler callback.
+     */
+    private void refreshPlayerCount() {
+        if (closed) {
+            return;
+        }
+
+        getInstancesAsync().whenComplete((instances, exception) -> {
+            if (exception != null) {
+                if (!closed) {
+                    plugin.getLogger().warning("Unable to refresh aggregate player count: "
+                            + exception.getMessage());
+                }
+                return;
+            }
+
+            if (!closed) {
+                playerCount.set(instances.stream().mapToInt(ServerInstance::getOnline).sum());
+            }
+        });
+    }
+
+    /**
+     * Submits API work while consistently reporting executor saturation or
+     * shutdown through the returned future rather than throwing synchronously.
+     */
+    private <T> CompletableFuture<T> submitAsync(@NotNull final Supplier<T> task) {
+        try {
+            return CompletableFuture.supplyAsync(task, executor);
+        }
+        catch (java.util.concurrent.RejectedExecutionException exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
     }
 
     public int getPlayerCount() {
