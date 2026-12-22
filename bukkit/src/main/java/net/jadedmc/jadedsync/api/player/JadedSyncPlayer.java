@@ -150,9 +150,19 @@ public class JadedSyncPlayer {
         // Serialize before scheduling I/O so mutable integration data is not read
         // concurrently while the asynchronous Redis write is in progress.
         final String json = this.toJson();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
-        });
+        try {
+            plugin.getAsyncExecutor().execute(() -> {
+                if (plugin.isEnabled() && plugin.getRedis() != null) {
+                    plugin.getRedis().set("jadedsync:players:" + this.uuid, json);
+                }
+            });
+        }
+        catch (RuntimeException exception) {
+            if (plugin.isEnabled()) {
+                plugin.getLogger().warning("Unable to queue player data sync for " + this.uuid + ": "
+                        + exception.getMessage());
+            }
+        }
     }
 
     /**
