@@ -59,10 +59,9 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public IntegrationDataService integrationData() { return integrationData; }
 
     /** Runs Velocity integration hooks after the new backend session is installed in Redis. */
-    public CompletionStage<Void> onPlayerServerConnected(final Player player, final RegisteredServer server) {
-        // Capture this event's token before queuing work. If the player transfers again
-        // while the callback waits, the Lua write rejects this stale token.
-        final String sessionToken = plugin.getPlayerSessionToken(player.getUniqueId());
+    public CompletionStage<Void> onPlayerServerConnected(final Player player, final RegisteredServer server,
+                                                         final String sessionToken) {
+        Objects.requireNonNull(sessionToken, "sessionToken");
         return submit(() -> {
             for (final NetworkIntegration integration : integrations.all()) {
                 if (!(integration instanceof VelocityIntegration velocityIntegration)) continue;
