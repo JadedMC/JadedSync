@@ -78,8 +78,10 @@ players whose backend is unavailable may not be acted upon.
 
 A single message supports at most 1,000 target UUIDs. Split larger collections
 into batches. Empty recipient collections complete successfully without
-publishing. Invalid arguments, unavailable Redis, publish failures, and executor
-saturation are reported through a failed completion stage.
+publishing. Null object references are rejected synchronously with `NullPointerException`.
+Invalid textual values, oversized recipient collections, unavailable Redis,
+publish failures, and executor saturation are reported through a failed
+completion stage.
 
 ## Snapshot semantics
 
