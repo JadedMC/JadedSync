@@ -94,7 +94,13 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // Stop API background work before closing its Redis dependencies.
+        // Stop scheduled and instance-monitor work before draining the shared API executor.
+        // This prevents monitor callbacks from submitting new work after executor shutdown begins.
+        if (instanceMonitor != null) {
+            instanceMonitor.close();
+        }
+
+        // Drain accepted API work while Redis is still available.
         if (asyncExecutor != null) {
             asyncExecutor.shutdown();
             try {
@@ -108,11 +114,7 @@ public final class JadedSyncBukkitPlugin extends JavaPlugin {
             }
         }
 
-        // Stop scheduled work before closing the Redis connection pool.
-        if (instanceMonitor != null) {
-            instanceMonitor.close();
-        }
-
+        // Close Redis only after monitor and API work have stopped.
         if (redis != null) {
             try {
                 if (instanceMonitor != null && redis.isSet()) {
