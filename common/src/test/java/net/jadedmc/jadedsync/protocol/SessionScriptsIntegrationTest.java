@@ -58,6 +58,7 @@ class SessionScriptsIntegrationTest {
                     public void onMessage(String channel, String message) {
                         published.set(message);
                         received.countDown();
+                        unsubscribe();
                     }
                 }, CHANNEL);
             }
