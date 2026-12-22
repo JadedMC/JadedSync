@@ -58,6 +58,9 @@ public final class PaperJadedSync implements JadedSync {
         if (redis == null || !redis.isSet()) {
             throw new IllegalStateException("Redis is not configured");
         }
+        if (redis.isClosed()) {
+            throw new IllegalStateException("Redis is not available");
+        }
         return redis;
     }
 
