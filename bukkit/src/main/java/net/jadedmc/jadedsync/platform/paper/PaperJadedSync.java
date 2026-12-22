@@ -1,0 +1,212 @@
+/*
+ * This file is part of JadedSync, licensed under the MIT License.
+ */
+package net.jadedmc.jadedsync.platform.paper;
+
+import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
+import net.jadedmc.jadedsync.api.*;
+import net.jadedmc.jadedsync.api.player.JadedSyncPlayer;
+import net.jadedmc.jadedsync.api.server.CurrentInstance;
+import net.jadedmc.jadedsync.api.server.ServerInstance;
+import net.jadedmc.jadedsync.database.Redis;
+import net.jadedmc.jadedsync.protocol.RedisMessage;
+import org.bson.Document;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+
+/**
+ * Paper implementation of the platform-neutral JadedSync service contract.
+ * Redis I/O is always submitted to the plugin-owned bounded executor.
+ */
+public final class PaperJadedSync implements JadedSync {
+    private static final String PLAYER_PREFIX = "jadedsync:players:";
+    private static final String SERVER_PREFIX = "jadedsync:servers:backend:";
+    private static final int BATCH_SIZE = 256;
+
+    private final JadedSyncBukkitPlugin plugin;
+    private final PlayerService players = new PaperPlayers();
+    private final ServerService servers = new PaperServers();
+    private final MessagingService messaging = new PaperMessaging();
+
+    public PaperJadedSync(final JadedSyncBukkitPlugin plugin) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+    }
+
+    @Override public PlayerService players() { return players; }
+    @Override public ServerService servers() { return servers; }
+    @Override public MessagingService messaging() { return messaging; }
+
+    private <T> CompletionStage<T> submit(final Supplier<T> operation) {
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                if (!plugin.isEnabled()) {
+                    throw new IllegalStateException("JadedSync is not enabled");
+                }
+                return operation.get();
+            }, plugin.getAsyncExecutor());
+        }
+        catch (java.util.concurrent.RejectedExecutionException exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
+    }
+
+    private Redis redis() {
+        final Redis redis = plugin.getRedis();
+        if (redis == null || !redis.isSet()) {
+            throw new IllegalStateException("Redis is not configured");
+        }
+        return redis;
+    }
+
+    private PlayerSnapshot snapshot(final String json) {
+        final Document document = Document.parse(json);
+        final Document integrations = document.get("integrations", Document.class);
+        final Map<String, String> integrationData = new HashMap<>();
+        if (integrations != null) {
+            integrations.forEach((key, value) -> {
+                if (value instanceof Document data) integrationData.put(key, data.toJson());
+            });
+        }
+        return new PlayerSnapshot(
+                UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
+                Objects.requireNonNull(document.getString("name"), "Player name missing"),
+                document.getString("skin"),
+                Optional.ofNullable(document.getLong("joinedTime")).orElse(0L),
+                document.getString("server"),
+                integrationData);
+    }
+
+    private ServerSnapshot snapshot(final ServerInstance instance) {
+        final Map<String, String> integrations = new HashMap<>();
+        // ServerInstance intentionally exposes integration payloads by identifier;
+        // the neutral snapshot contains only the data that the model can safely expose.
+        return new ServerSnapshot(instance.getName(), instance.getAddress(), instance.getPort(),
+                instance.getStatus().name(), instance.getCapacity(), instance.getOnline(),
+                instance.getStartTime(), instance.getLastHeartbeat(), instance.getVersion(),
+                instance.getPlayers(), List.copyOf(instance.getTags()), integrations);
+    }
+
+    private final class PaperPlayers implements PlayerService {
+        @Override
+        public CompletionStage<Optional<PlayerSnapshot>> find(final UUID playerId) {
+            Objects.requireNonNull(playerId, "playerId");
+            return submit(() -> Optional.ofNullable(redis().get(PLAYER_PREFIX + playerId))
+                    .filter(value -> !value.isBlank()).map(PaperJadedSync.this::snapshot));
+        }
+
+        @Override
+        public CompletionStage<Optional<PlayerSnapshot>> findByName(final String name) {
+            if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("name must not be blank"));
+            return submit(() -> {
+                final Redis redis = redis();
+                final List<String> keys = new ArrayList<>(redis.keys(PLAYER_PREFIX + "*"));
+                for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
+                    final List<String> batch = keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()));
+                    for (String json : redis.getMany(batch).values()) {
+                        try {
+                            final PlayerSnapshot player = snapshot(json);
+                            if (player.name().equalsIgnoreCase(name.trim())) return Optional.of(player);
+                        }
+                        catch (RuntimeException exception) {
+                            plugin.getLogger().warning("Ignoring invalid player snapshot: " + exception.getMessage());
+                        }
+                    }
+                }
+                return Optional.empty();
+            });
+        }
+
+        @Override
+        public CompletionStage<List<PlayerSnapshot>> findAll(final Collection<UUID> playerIds) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(playerIds, "playerIds"));
+            return submit(() -> {
+                final Redis redis = redis();
+                final List<PlayerSnapshot> result = new ArrayList<>();
+                for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+                    final List<String> keys = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()))
+                            .stream().map(id -> PLAYER_PREFIX + id).toList();
+                    for (String json : redis.getMany(keys).values()) {
+                        if (json == null || json.isBlank()) continue;
+                        try { result.add(snapshot(json)); }
+                        catch (RuntimeException exception) {
+                            plugin.getLogger().warning("Ignoring invalid player snapshot: " + exception.getMessage());
+                        }
+                    }
+                }
+                return List.copyOf(result);
+            });
+        }
+    }
+
+    private final class PaperServers implements ServerService {
+        @Override
+        public Optional<ServerSnapshot> current() {
+            final CurrentInstance current = plugin.getInstanceMonitor().getCurrentInstance();
+            return Optional.of(new ServerSnapshot(current.getName(), current.getAddress(), current.getPort(),
+                    current.getStatus().name(), current.getCapacity(), current.getOnline(), current.getStartTime(),
+                    System.currentTimeMillis(), current.getVersion(), List.of(), List.copyOf(current.getTags()), Map.of()));
+        }
+
+        @Override
+        public CompletionStage<Optional<ServerSnapshot>> find(final String name) {
+            if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("name must not be blank"));
+            return submit(() -> Optional.ofNullable(redis().get(SERVER_PREFIX + name.trim()))
+                    .filter(value -> !value.isBlank())
+                    .map(value -> snapshot(new ServerInstance(value))));
+        }
+
+        @Override
+        public CompletionStage<List<ServerSnapshot>> findAll() {
+            return submit(() -> {
+                final Redis redis = redis();
+                final List<String> keys = new ArrayList<>(redis.keys(SERVER_PREFIX + "*"));
+                final List<ServerSnapshot> result = new ArrayList<>();
+                for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
+                    for (String json : redis.getMany(keys.subList(offset, Math.min(offset + BATCH_SIZE, keys.size()))).values()) {
+                        try { result.add(snapshot(new ServerInstance(json))); }
+                        catch (RuntimeException exception) {
+                            plugin.getLogger().warning("Ignoring invalid server snapshot: " + exception.getMessage());
+                        }
+                    }
+                }
+                return List.copyOf(result);
+            });
+        }
+
+        @Override public int totalOnlinePlayers() {
+            return plugin.getInstanceMonitor().getPlayerCount();
+        }
+    }
+
+    private final class PaperMessaging implements MessagingService {
+        @Override
+        public CompletionStage<Void> sendMessage(final Collection<UUID> recipients, final String message) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(recipients, "recipients"));
+            Objects.requireNonNull(message, "message");
+            if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            return submit(() -> {
+                redis().publish("jadedsync", RedisMessage.encode("player.message",
+                        new Document("uuids", ids.stream().map(UUID::toString).toList()).append("message", message)));
+                return null;
+            });
+        }
+
+        @Override
+        public CompletionStage<Void> connect(final Collection<UUID> players, final String serverName) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(players, "players"));
+            if (serverName == null || serverName.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("serverName must not be blank"));
+            if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+            return submit(() -> {
+                redis().publish("jadedsync", RedisMessage.encode("player.connect",
+                        new Document("uuids", ids.stream().map(UUID::toString).toList()).append("server", serverName.trim())));
+                return null;
+            });
+        }
+    }
+}
