@@ -228,6 +228,8 @@ public class JadedSyncPlayer {
 
     /**
      * Updates the cached data for a specific integration.
+     * Must be called on the Paper primary thread because integration callbacks may
+     * access Bukkit APIs.
      * @param integration ID of the integration to update.
      */
     public void updateIntegration(@NotNull final String integrationId) {
@@ -241,6 +243,8 @@ public class JadedSyncPlayer {
 
     /**
      * Updates the cached data for all integrations.
+     * Must be called on the Paper primary thread because integration callbacks may
+     * access Bukkit APIs.
      */
     public void updateIntegrations() {
         for (final Integration integration : plugin.getIntegrationManager().getIntegrations()) {
