@@ -71,4 +71,4 @@ class RedisMessageTest {
                         java.util.Collections.nCopies(RedisMessage.MAX_TARGET_UUIDS + 1,
                                 "00000000-0000-0000-0000-000000000000"))));
     }
-}\n
+}
