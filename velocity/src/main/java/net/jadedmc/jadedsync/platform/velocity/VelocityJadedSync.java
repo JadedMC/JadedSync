@@ -1,0 +1,218 @@
+/*
+ * This file is part of JadedSync, licensed under the MIT License.
+ */
+package net.jadedmc.jadedsync.platform.velocity;
+
+import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import net.kyori.adventure.text.Component;
+import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
+import net.jadedmc.jadedsync.api.*;
+import org.bson.Document;
+import redis.clients.jedis.Jedis;
+
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Velocity implementation of the platform-neutral JadedSync API. */
+public final class VelocityJadedSync implements JadedSync, AutoCloseable {
+    private static final String PLAYER_PREFIX = "jadedsync:players:";
+    private static final String SERVER_PREFIX = "jadedsync:servers:backend:";
+    private static final int BATCH_SIZE = 256;
+
+    private final JadedSyncVelocityPlugin plugin;
+    private final ExecutorService executor = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(256), task -> {
+                Thread thread = new Thread(task, "JadedSync-API");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.AbortPolicy());
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final PlayerService players = new Players();
+    private final ServerService servers = new Servers();
+    private final MessagingService messaging = new Messaging();
+
+    public VelocityJadedSync(final JadedSyncVelocityPlugin plugin) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+    }
+
+    @Override public PlayerService players() { return players; }
+    @Override public ServerService servers() { return servers; }
+    @Override public MessagingService messaging() { return messaging; }
+
+    private <T> CompletionStage<T> submit(final java.util.function.Supplier<T> operation) {
+        if (closed.get()) return CompletableFuture.failedFuture(new IllegalStateException("JadedSync API is closed"));
+        final CompletableFuture<T> result = new CompletableFuture<>();
+        try {
+            executor.execute(() -> {
+                if (closed.get()) {
+                    result.completeExceptionally(new IllegalStateException("JadedSync API is closed"));
+                    return;
+                }
+                try { result.complete(operation.get()); }
+                catch (Throwable throwable) { result.completeExceptionally(throwable); }
+            });
+        }
+        catch (RejectedExecutionException exception) {
+            result.completeExceptionally(exception);
+        }
+        return result;
+    }
+
+    private <T> T withRedis(final java.util.function.Function<Jedis, T> action) {
+        try (Jedis jedis = plugin.getRedis().jedisPool().getResource()) {
+            return action.apply(jedis);
+        }
+    }
+
+    private PlayerSnapshot playerSnapshot(final String json) {
+        final Document document = Document.parse(json);
+        final Map<String, String> integrations = new HashMap<>();
+        final Document stored = document.get("integrations", Document.class);
+        if (stored != null) stored.forEach((key, value) -> {
+            if (value instanceof Document data) integrations.put(key, data.toJson());
+        });
+        return new PlayerSnapshot(UUID.fromString(Objects.requireNonNull(document.getString("uuid"), "Player UUID missing")),
+                Objects.requireNonNull(document.getString("name"), "Player name missing"),
+                document.getString("skin"), Optional.ofNullable(document.getLong("joinedTime")).orElse(0L),
+                document.getString("server"), integrations);
+    }
+
+    private ServerSnapshot serverSnapshot(final String json) {
+        final Document document = Document.parse(json);
+        final List<UUID> playerIds = new ArrayList<>();
+        final List<String> storedPlayers = document.getList("players", String.class);
+        if (storedPlayers != null) for (String id : storedPlayers) {
+            try { playerIds.add(UUID.fromString(id)); } catch (IllegalArgumentException ignored) { }
+        }
+        final List<String> tags = Optional.ofNullable(document.getList("tags", String.class)).orElse(List.of());
+        final Map<String, String> integrations = new HashMap<>();
+        final Document stored = document.get("integrations", Document.class);
+        if (stored != null) stored.forEach((key, value) -> {
+            if (value instanceof Document data) integrations.put(key, data.toJson());
+        });
+        return new ServerSnapshot(Objects.requireNonNull(document.getString("serverName"), "Server name missing"),
+                Objects.requireNonNull(document.getString("address"), "Server address missing"),
+                document.getInteger("port", 0), document.getString("status"),
+                document.getInteger("capacity", 0), document.getInteger("online", 0),
+                Optional.ofNullable(document.getLong("startTime")).orElse(0L),
+                Optional.ofNullable(document.getLong("heartbeat")).orElse(0L),
+                document.getString("version"), playerIds, tags, integrations);
+    }
+
+    private final class Players implements PlayerService {
+        @Override public CompletionStage<Optional<PlayerSnapshot>> find(final UUID playerId) {
+            Objects.requireNonNull(playerId, "playerId");
+            return submit(() -> withRedis(jedis -> Optional.ofNullable(jedis.get(PLAYER_PREFIX + playerId))
+                    .filter(json -> !json.isBlank()).map(VelocityJadedSync.this::playerSnapshot)));
+        }
+
+        @Override public CompletionStage<Optional<PlayerSnapshot>> findByName(final String name) {
+            if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("name must not be blank"));
+            return submit(() -> withRedis(jedis -> {
+                String cursor = "0";
+                do {
+                    var scan = jedis.scan(cursor, new redis.clients.jedis.params.ScanParams().match(PLAYER_PREFIX + "*").count(BATCH_SIZE));
+                    if (!scan.getResult().isEmpty()) {
+                        List<String> values = jedis.mget(scan.getResult().toArray(String[]::new));
+                        for (String json : values) if (json != null) {
+                            try {
+                                PlayerSnapshot snapshot = playerSnapshot(json);
+                                if (snapshot.name().equalsIgnoreCase(name.trim())) return Optional.of(snapshot);
+                            } catch (RuntimeException ignored) { }
+                        }
+                    }
+                    cursor = scan.getCursor();
+                } while (!"0".equals(cursor));
+                return Optional.empty();
+            }));
+        }
+
+        @Override public CompletionStage<List<PlayerSnapshot>> findAll(final Collection<UUID> playerIds) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(playerIds, "playerIds"));
+            return submit(() -> withRedis(jedis -> {
+                final List<PlayerSnapshot> result = new ArrayList<>();
+                for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+                    List<String> keys = ids.subList(offset, Math.min(offset + BATCH_SIZE, ids.size()))
+                            .stream().map(id -> PLAYER_PREFIX + id).toList();
+                    for (String json : jedis.mget(keys.toArray(String[]::new))) if (json != null) {
+                        try { result.add(playerSnapshot(json)); } catch (RuntimeException ignored) { }
+                    }
+                }
+                return List.copyOf(result);
+            }));
+        }
+    }
+
+    private final class Servers implements ServerService {
+        @Override public Optional<ServerSnapshot> current() {
+            final Player player = null;
+            return Optional.empty();
+        }
+
+        @Override public CompletionStage<Optional<ServerSnapshot>> find(final String name) {
+            if (name == null || name.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("name must not be blank"));
+            return submit(() -> withRedis(jedis -> Optional.ofNullable(jedis.get(SERVER_PREFIX + name.trim()))
+                    .filter(json -> !json.isBlank()).map(VelocityJadedSync.this::serverSnapshot)));
+        }
+
+        @Override public CompletionStage<List<ServerSnapshot>> findAll() {
+            return submit(() -> withRedis(jedis -> {
+                final List<ServerSnapshot> result = new ArrayList<>();
+                String cursor = "0";
+                do {
+                    var scan = jedis.scan(cursor, new redis.clients.jedis.params.ScanParams().match(SERVER_PREFIX + "*").count(BATCH_SIZE));
+                    if (!scan.getResult().isEmpty()) for (String json : jedis.mget(scan.getResult().toArray(String[]::new))) {
+                        if (json == null) continue;
+                        try { result.add(serverSnapshot(json)); } catch (RuntimeException ignored) { }
+                    }
+                    cursor = scan.getCursor();
+                } while (!"0".equals(cursor));
+                return List.copyOf(result);
+            }));
+        }
+
+        @Override public int totalOnlinePlayers() {
+            return plugin.getProxyServer().getAllPlayers().size();
+        }
+    }
+
+    private final class Messaging implements MessagingService {
+        @Override public CompletionStage<Void> sendMessage(final Collection<UUID> recipients, final String message) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(recipients, "recipients"));
+            Objects.requireNonNull(message, "message");
+            return submit(() -> {
+                ids.forEach(id -> plugin.getProxyServer().getPlayer(id)
+                        .ifPresent(player -> player.sendMessage(Component.text(message))));
+                return null;
+            });
+        }
+
+        @Override public CompletionStage<Void> connect(final Collection<UUID> players, final String serverName) {
+            final List<UUID> ids = List.copyOf(Objects.requireNonNull(players, "players"));
+            if (serverName == null || serverName.isBlank()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("serverName must not be blank"));
+            return submit(() -> {
+                final RegisteredServer server = plugin.getProxyServer().getServer(serverName.trim())
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown server: " + serverName));
+                ids.forEach(id -> plugin.getProxyServer().getPlayer(id)
+                        .ifPresent(player -> player.createConnectionRequest(server).connect()));
+                return null;
+            });
+        }
+    }
+
+    @Override public void close() {
+        if (!closed.compareAndSet(false, true)) return;
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow();
+        } catch (InterruptedException exception) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+}
