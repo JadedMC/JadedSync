@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
+import net.jadedmc.jadedsync.api.ServerStatus;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,7 +22,7 @@ class ApiSnapshotTest {
         integrations.put("permissions", "{\"rank\":\"admin\"}");
 
         PlayerSnapshot snapshot = new PlayerSnapshot(
-                UUID.randomUUID(), "Example", "", 123L, "lobby", integrations);
+                UUID.randomUUID(), "Example", "", Instant.ofEpochMilli(123L), "lobby", integrations);
         integrations.put("permissions", "{}");
 
         assertEquals("{\"rank\":\"admin\"}", snapshot.integrationData().get("permissions"));
@@ -33,7 +35,7 @@ class ApiSnapshotTest {
         List<UUID> players = new ArrayList<>(List.of(UUID.randomUUID()));
         List<String> tags = new ArrayList<>(List.of("survival"));
         ServerSnapshot snapshot = new ServerSnapshot(
-                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, 12,
+                "survival-1", "127.0.0.1", 25565, ServerStatus.ONLINE, 10, 12,
                 100L, 200L, "1.21", players, tags, Map.of());
         players.clear();
         tags.add("changed");
@@ -46,40 +48,40 @@ class ApiSnapshotTest {
 
     @Test
     void serverSnapshotNormalizesKnownAndUnknownStatuses() {
-        assertEquals("UNKNOWN", new ServerSnapshot(
+        assertEquals(ServerStatus.UNKNOWN, new ServerSnapshot(
                 "server", "localhost", 25565, null, 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()).status());
-        assertEquals("UNKNOWN", new ServerSnapshot(
-                "server", "localhost", 25565, "future-state", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()).status());
-        assertEquals("ONLINE", new ServerSnapshot(
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()).status());
+        assertEquals(ServerStatus.UNKNOWN, new ServerSnapshot(
+                "server", "localhost", 25565, ServerStatus.from("future-state"), 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()).status());
+        assertEquals(ServerStatus.ONLINE, new ServerSnapshot(
                 "server", "localhost", 25565, "online", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()).status());
-        assertEquals("MAINTENANCE", new ServerSnapshot(
-                "server", "localhost", 25565, "MAINTENANCE", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()).status());
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()).status());
+        assertEquals(ServerStatus.MAINTENANCE, new ServerSnapshot(
+                "server", "localhost", 25565, ServerStatus.MAINTENANCE, 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()).status());
     }
 
     @Test
     void serverSnapshotRejectsBlankIdentityAndAddress() {
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
-                "", "localhost", 25565, "ONLINE", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()));
+                "", "localhost", 25565, ServerStatus.ONLINE, 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
-                "server", "   ", 25565, "ONLINE", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()));
+                "server", "   ", 25565, ServerStatus.ONLINE, 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()));
     }
 
     @Test
     void serverSnapshotRejectsInvalidPort() {
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
-                "bad", "localhost", 0, "ONLINE", 10, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()));
+                "bad", "localhost", 0, ServerStatus.ONLINE, 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()));
     }
     @Test
     void playerSnapshotNormalizesNullableDisplayFields() {
         PlayerSnapshot snapshot = new PlayerSnapshot(
-                UUID.randomUUID(), "Example", null, 0L, null, Map.of());
+                UUID.randomUUID(), "Example", null, Instant.EPOCH, null, Map.of());
 
         assertEquals("", snapshot.skin());
         assertEquals("", snapshot.server());
@@ -88,35 +90,35 @@ class ApiSnapshotTest {
     @Test
     void playerSnapshotRejectsBlankName() {
         assertThrows(IllegalArgumentException.class, () -> new PlayerSnapshot(
-                UUID.randomUUID(), "  ", "", 0L, "", Map.of()));
+                UUID.randomUUID(), "  ", "", Instant.EPOCH, "", Map.of()));
     }
 
     @Test
     void playerSnapshotRejectsNullIdentityAndMutableData() {
         assertThrows(NullPointerException.class, () -> new PlayerSnapshot(
-                null, "Example", "", 0L, "", Map.of()));
+                null, "Example", "", Instant.EPOCH, "", Map.of()));
         assertThrows(NullPointerException.class, () -> new PlayerSnapshot(
-                UUID.randomUUID(), "Example", "", 0L, "", null));
+                UUID.randomUUID(), "Example", "", Instant.EPOCH, "", null));
     }
 
     @Test
     void serverSnapshotRejectsNegativeCapacityAndOnlineCount() {
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
-                "survival-1", "127.0.0.1", 25565, "ONLINE", -1, 0,
-                0L, 0L, "", List.of(), List.of(), Map.of()));
+                "survival-1", "127.0.0.1", 25565, ServerStatus.ONLINE, -1, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new ServerSnapshot(
-                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, -1,
-                0L, 0L, "", List.of(), List.of(), Map.of()));
+                "survival-1", "127.0.0.1", 25565, ServerStatus.ONLINE, 10, -1,
+                0L, Instant.EPOCH, "", List.of(), List.of(), Map.of()));
     }
 
     @Test
     void serverSnapshotRejectsNullCollections() {
         assertThrows(NullPointerException.class, () -> new ServerSnapshot(
-                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, 0,
-                0L, 0L, "", null, List.of(), Map.of()));
+                "survival-1", "127.0.0.1", 25565, ServerStatus.ONLINE, 10, 0,
+                0L, Instant.EPOCH, "", null, List.of(), Map.of()));
         assertThrows(NullPointerException.class, () -> new ServerSnapshot(
-                "survival-1", "127.0.0.1", 25565, "ONLINE", 10, 0,
-                0L, 0L, "", List.of(), List.of(), null));
+                "survival-1", "127.0.0.1", 25565, ServerStatus.ONLINE, 10, 0,
+                0L, Instant.EPOCH, "", List.of(), List.of(), null));
     }
 
 }
