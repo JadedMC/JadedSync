@@ -11,4 +11,6 @@ public interface JadedSync {
     ServerService servers();
     /** Returns the network messaging and transfer service. */
     MessagingService messaging();
+    /** Registration and cross-platform messaging for integrations. */
+    IntegrationService integrations();
 }

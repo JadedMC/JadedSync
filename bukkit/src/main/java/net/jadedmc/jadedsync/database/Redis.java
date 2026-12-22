@@ -27,6 +27,7 @@ import com.google.common.io.ByteStreams;
 
 import net.jadedmc.jadedsync.JadedSyncBukkitPlugin;
 import net.jadedmc.jadedsync.api.integration.Integration;
+import net.jadedmc.jadedsync.platform.paper.PaperJadedSync;
 import net.jadedmc.jadedsync.api.server.InstanceStatus;
 import net.jadedmc.jadedsync.utils.chat.ChatUtils;
 import org.bson.Document;
@@ -398,10 +399,11 @@ public class Redis implements AutoCloseable {
                 case "integration.message" -> {
                     final String integrationId = payload.getString("integration");
                     final String integrationMessage = payload.getString("message");
-                    if (integrationId == null || integrationMessage == null) return;
+                    if (integrationId == null || integrationId.isBlank() || integrationMessage == null) return;
                     final Integration integration = plugin.getIntegrationManager().getIntegration(integrationId);
-                    if (integration != null) {
-                        integration.onMessageReceive(integrationMessage);
+                    if (integration != null) integration.onMessageReceive(integrationMessage);
+                    if (plugin.getAPI() instanceof PaperJadedSync paperApi) {
+                        paperApi.dispatchIntegrationMessage(integrationId, integrationMessage);
                     }
                 }
                 default -> plugin.getLogger().warning("Ignoring unsupported Redis message type: " + envelope.type());

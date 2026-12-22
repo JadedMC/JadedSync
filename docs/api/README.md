@@ -251,3 +251,47 @@ The shared `JadedSync` interface is the supported integration surface for the
 modernization branch. Breaking changes to the legacy Paper facade are
 intentional; integrations should migrate to the shared service interfaces and
 immutable snapshot records before that facade is removed.
+
+
+## Cross-platform integrations
+
+Both Paper and Velocity expose the same integration registry:
+
+```java
+import net.jadedmc.jadedsync.api.integration.Integration;
+
+Integration integration = new Integration() {
+    @Override
+    public String id() {
+        return "example";
+    }
+
+    @Override
+    public void onMessage(String message) {
+        // Handle a message published by this integration on either platform.
+    }
+};
+
+api.integrations().register(integration);
+api.integrations().publish("example", "hello network");
+```
+
+Integration identifiers are case-sensitive and must begin with a letter or
+digit; subsequent characters may include letters, digits, dots, underscores,
+hyphens, and colons (maximum 128 characters). Registering a duplicate ID on
+the same platform instance is rejected. Registrations are local to that plugin
+instance; register the integration independently on each Paper backend or
+Velocity proxy that should receive its messages.
+
+Messages use the versioned Redis `integration.message` envelope on the
+existing `jadedsync` channel. The publish stage completes when Redis accepts
+the publish, not when other servers or proxies process it. Redis Pub/Sub does
+not retain messages for offline subscribers. Paper callbacks run on the Paper
+primary thread; Velocity callbacks run on JadedSync's bounded API worker.
+Callbacks should avoid blocking and must not assume a shared platform thread
+model. A failing callback is logged and isolated from other integrations.
+
+This initial shared contract provides registration and cross-platform message
+delivery. Platform-specific data collection hooks (such as Bukkit player state
+or Velocity connection metadata) are a separate layer, keeping the common API
+free of platform classes.

@@ -11,6 +11,8 @@ import net.jadedmc.jadedsync.api.server.ServerInstance;
 import net.jadedmc.jadedsync.database.Redis;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.RecipientIds;
+import net.jadedmc.jadedsync.integration.IntegrationRegistry;
+import net.jadedmc.jadedsync.api.integration.IntegrationService;
 import org.bson.Document;
 
 import java.util.*;
@@ -32,6 +34,11 @@ public final class PaperJadedSync implements JadedSync {
     private final PlayerService players = new PaperPlayers();
     private final ServerService servers = new PaperServers();
     private final MessagingService messaging = new PaperMessaging();
+    private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
+        redis().publishRequired("jadedsync", RedisMessage.encode("integration.message",
+                new Document("integration", message.integrationId()).append("message", message.message())));
+        return null;
+    }), message -> plugin.getLogger().warning(message));
 
     public PaperJadedSync(final JadedSyncBukkitPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -40,6 +47,12 @@ public final class PaperJadedSync implements JadedSync {
     @Override public PlayerService players() { return players; }
     @Override public ServerService servers() { return servers; }
     @Override public MessagingService messaging() { return messaging; }
+    @Override public IntegrationService integrations() { return integrations; }
+
+    /** Delivers a Redis integration message on Paper's primary thread. */
+    public void dispatchIntegrationMessage(final String integrationId, final String message) {
+        integrations.dispatchMessage(integrationId, message);
+    }
 
     private <T> CompletionStage<T> submit(final Supplier<T> operation) {
         try {

@@ -326,11 +326,27 @@ public class Redis implements AutoCloseable {
 
         try {
             final RedisMessage.Envelope envelope = RedisMessage.decode(message);
+            final Document payload = envelope.payload();
+            if (envelope.type().equals("integration.message")) {
+                final String integrationId = payload.getString("integration");
+                final String integrationMessage = payload.getString("message");
+                if (integrationId == null || integrationId.isBlank() || integrationMessage == null) {
+                    plugin.getLogger().warn("Ignoring incomplete integration message payload");
+                    return;
+                }
+                if (plugin.getAPI() instanceof net.jadedmc.jadedsync.platform.velocity.VelocityJadedSync api) {
+                    api.dispatchIntegrationMessage(integrationId, integrationMessage)
+                            .exceptionally(failure -> {
+                                plugin.getLogger().warn("Unable to dispatch integration message for {}: {}",
+                                        integrationId, failure.getMessage());
+                                return null;
+                            });
+                }
+                return;
+            }
             if (!envelope.type().equals("server.register") && !envelope.type().equals("server.unregister")) {
                 return;
             }
-
-            final Document payload = envelope.payload();
             final String name = payload.getString("name");
             final String address = payload.getString("address");
             final Integer port = payload.getInteger("port");

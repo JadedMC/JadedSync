@@ -7,6 +7,8 @@ import net.jadedmc.jadedsync.JadedSyncVelocityPlugin;
 import net.jadedmc.jadedsync.api.*;
 import net.jadedmc.jadedsync.protocol.RedisMessage;
 import net.jadedmc.jadedsync.protocol.RecipientIds;
+import net.jadedmc.jadedsync.integration.IntegrationRegistry;
+import net.jadedmc.jadedsync.api.integration.IntegrationService;
 import org.bson.Document;
 import redis.clients.jedis.Jedis;
 
@@ -32,6 +34,12 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     private final PlayerService players = new Players();
     private final ServerService servers = new Servers();
     private final MessagingService messaging = new Messaging();
+    private final IntegrationRegistry integrations = new IntegrationRegistry(message -> submit(() -> {
+        final String payload = RedisMessage.encode("integration.message",
+                new Document("integration", message.integrationId()).append("message", message.message()));
+        plugin.getRedis().publishRequired("jadedsync", payload);
+        return null;
+    }), message -> plugin.getLogger().warn(message));
 
     public VelocityJadedSync(final JadedSyncVelocityPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -40,6 +48,15 @@ public final class VelocityJadedSync implements JadedSync, AutoCloseable {
     @Override public PlayerService players() { return players; }
     @Override public ServerService servers() { return servers; }
     @Override public MessagingService messaging() { return messaging; }
+    @Override public IntegrationService integrations() { return integrations; }
+
+    /** Queues integration callbacks away from the Redis subscriber thread. */
+    public CompletionStage<Void> dispatchIntegrationMessage(final String integrationId, final String message) {
+        return submit(() -> {
+            integrations.dispatchMessage(integrationId, message);
+            return null;
+        });
+    }
 
     private static final class ApiTask<T> implements Runnable {
         private final java.util.function.Supplier<T> operation;
